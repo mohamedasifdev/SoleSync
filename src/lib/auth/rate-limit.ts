@@ -1,0 +1,65 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { headers } from "next/headers";
+import { RateLimit } from "@/models/RateLimit";
+
+type Rule = { limit: number; windowMs: number };
+
+/** Per-action limits. Each action is checked per IP and, where known, per email. */
+export const RULES = {
+  login: { ip: { limit: 20, windowMs: 15 * 60_000 }, email: { limit: 5, windowMs: 15 * 60_000 } },
+  signup: { ip: { limit: 10, windowMs: 60 * 60_000 }, email: { limit: 3, windowMs: 60 * 60_000 } },
+  "forgot-password": { ip: { limit: 10, windowMs: 60 * 60_000 }, email: { limit: 3, windowMs: 60 * 60_000 } },
+  "resend-verification": { ip: { limit: 10, windowMs: 60 * 60_000 }, email: { limit: 3, windowMs: 60 * 60_000 } },
+  "reset-password": { ip: { limit: 10, windowMs: 15 * 60_000 } },
+  "verify-email": { ip: { limit: 20, windowMs: 15 * 60_000 } },
+  "link-account": { ip: { limit: 10, windowMs: 15 * 60_000 } },
+} satisfies Record<string, { ip: Rule; email?: Rule }>;
+
+export type RateLimitAction = keyof typeof RULES;
+
+export type RateLimitResult = { ok: true } | { ok: false; retryAfterSeconds: number };
+
+// Emails are hashed so the limiter does not store addresses in plain text.
+function keyFor(action: string, kind: string, value: string) {
+  return `${action}:${kind}:${createHash("sha256").update(value).digest("hex").slice(0, 32)}`;
+}
+
+async function hit(key: string, rule: Rule): Promise<RateLimitResult> {
+  const now = Date.now();
+  // Start a fresh window if the stored one has passed (TTL cleanup is lazy).
+  await RateLimit.deleteOne({ key, expiresAt: { $lte: new Date(now) } });
+  const doc = await RateLimit.findOneAndUpdate(
+    { key },
+    { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(now + rule.windowMs) } },
+    { upsert: true, new: true },
+  );
+  if (doc.count > rule.limit) {
+    return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((doc.expiresAt.getTime() - now) / 1000)) };
+  }
+  return { ok: true };
+}
+
+export async function clientIp() {
+  const h = await headers();
+  const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || h.get("x-real-ip") || "unknown";
+}
+
+export async function rateLimit(action: RateLimitAction, email?: string): Promise<RateLimitResult> {
+  const rules = RULES[action] as { ip: Rule; email?: Rule };
+  const ipResult = await hit(keyFor(action, "ip", await clientIp()), rules.ip);
+  if (!ipResult.ok) return ipResult;
+  if (email && rules.email) return hit(keyFor(action, "email", email), rules.email);
+  return { ok: true };
+}
+
+/** Clears the per-email counter, e.g. after a successful login. */
+export async function resetRateLimit(action: RateLimitAction, email: string) {
+  await RateLimit.deleteOne({ key: keyFor(action, "email", email) });
+}
+
+export function retryMessage(seconds: number) {
+  const minutes = Math.ceil(seconds / 60);
+  return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+}
