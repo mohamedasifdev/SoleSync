@@ -20,6 +20,7 @@ npm run dev
 You need MongoDB (local or Atlas) and an `AUTH_SECRET` (`npx auth secret`). Google sign-in and Resend are
 optional in development: without Google keys the Google button is disabled, and without `RESEND_API_KEY`
 emails (verification, reset) are printed to the dev server console. Both are required in production.
+Cloudinary is optional too: without its keys, logo upload is switched off and shops use an initials logo.
 
 ## Scripts
 
@@ -71,7 +72,7 @@ public/images/            solesync-logo.png + solesync-logo-light.png (for dark 
 ## Authentication (Phase 2)
 
 **Routes:** `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`, `/link-account`,
-`/auth/error`, and the protected `/onboarding` (temporary shop setup) and `/dashboard` (placeholder).
+`/auth/error`, and the protected `/onboarding` (shop setup, see Phase 3). `/dashboard` now redirects to `/workspace`.
 `/auth/continue` routes a signed-in user by onboarding status (used after Google sign-in).
 
 **Code:** `src/auth.ts` (Auth.js config), `src/proxy.ts` (route guard), `src/app/actions/auth.ts` (server
@@ -103,3 +104,41 @@ actions), `src/lib/auth/*` (validation, tokens, rate limiting, passwords, Google
 
 **Google OAuth setup:** create an OAuth client (Web application) in Google Cloud Console, add
 `{APP_URL}/api/auth/callback/google` as an authorized redirect URI, and set `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`.
+
+## Shop registration & branding (Phase 3)
+
+New users with no shop are sent to `/onboarding`, a five-step setup: **Business** (shop and owner name,
+business email, mobile, retail/wholesale/both, GST status and optional GSTIN), **Address**, **Branding** (logo
+upload, display name, optional brand colour, live bill-header preview), **Preferences** (Tamil or English, INR,
+Asia/Kolkata, optional UPI ID, single or multiple branches, main branch name) and **Review**. Each step is
+validated in the browser and again on the server, then saved, so a refresh or a later visit resumes where the
+user left off. Completing setup creates the workspace and redirects to `/w/[slug]`, which shows the shop's logo
+(or initials) and display name with "Powered by SoleSync". `/workspace` sends a user to their own workspace.
+Users who already have a workspace are never asked to register again.
+
+**Models** (`src/models`):
+
+- `Shop`: unique `shopCode` (e.g. `SS-7K3QX2`), unique `slug`, `ownerId`, `business`, `address`, `branding`
+  (`displayName`, `accentColor`, `logo` on Cloudinary), `preferences`, `onboardingStatus`, timestamps.
+- `Branch`: `shopId`, `name`, `code`, `isMain`, address. At most one main branch per shop (unique index).
+- `ShopMembership`: `shopId`, `userId`, `role` (`owner` for now), `status`. Unique per shop and user.
+- `OnboardingDraft`: one per user, holds in-progress answers. Expires after 30 days; removed on completion.
+
+**Safe creation:** answers live in the draft until the user confirms, so no half-filled shop is ever created.
+Creation (`src/lib/shop/workspace.ts`) runs as a MongoDB transaction where the database supports it (Atlas,
+replica sets) and as idempotent upserts otherwise. One shop per owner (unique `ownerId`) means a double click,
+a retry or concurrent requests all end on the same shop, and a retry finishes an interrupted creation.
+
+**Isolation:** pages and actions read the user from the session, never a user or shop id from the browser.
+A workspace loads only through an active membership of the signed-in user; any other slug returns 404.
+
+**Logos:** PNG, JPG or WebP up to 2 MB. The server checks the file's real bytes (not its name or declared type),
+so renamed files and SVG/HTML are rejected, before anything is sent to Cloudinary. Uploads are rate limited.
+
+**Cloudinary setup:** create an account at cloudinary.com, copy the cloud name, API key and API secret from the
+Console dashboard into `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`, and restart
+the server. `CLOUDINARY_FOLDER` (optional, default `solesync`) sets the upload folder. The secret stays on the
+server; uploads go through a server action.
+
+**Not in this phase:** the full dashboard, billing, products, inventory, staff permissions, more than one shop
+per owner, and editing shop details after setup.

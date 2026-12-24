@@ -14,6 +14,7 @@ export const RULES = {
   "reset-password": { ip: { limit: 10, windowMs: 15 * 60_000 } },
   "verify-email": { ip: { limit: 20, windowMs: 15 * 60_000 } },
   "link-account": { ip: { limit: 10, windowMs: 15 * 60_000 } },
+  "logo-upload": { ip: { limit: 20, windowMs: 60 * 60_000 } },
 } satisfies Record<string, { ip: Rule; email?: Rule }>;
 
 export type RateLimitAction = keyof typeof RULES;

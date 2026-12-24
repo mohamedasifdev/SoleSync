@@ -8,7 +8,7 @@ export function AppHeader() {
   return (
     <header className="border-b border-line bg-white/80 backdrop-blur-md">
       <Container className="flex h-16 items-center justify-between">
-        <Logo />
+        <Logo eager />
         <form action={logoutAction}>
           <button
             type="submit"

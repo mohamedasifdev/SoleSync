@@ -1,6 +1,6 @@
 /** Where a signed-in user belongs, based on onboarding status. */
 export function homeFor(onboarded: boolean) {
-  return onboarded ? "/dashboard" : "/onboarding";
+  return onboarded ? "/workspace" : "/onboarding";
 }
 
 /**

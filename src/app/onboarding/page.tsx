@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Building2, Store, Users, type LucideIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AccountCard } from "@/components/auth/AccountCard";
 import { AppHeader } from "@/components/auth/AppHeader";
+import { Wizard } from "@/components/onboarding/Wizard";
 import { Container } from "@/components/ui/Container";
 import { requireUser } from "@/lib/auth/session";
+import { loadDraft } from "@/lib/shop/draft";
+import { findUserWorkspace } from "@/lib/shop/workspace";
 
 export const metadata: Metadata = { title: "Set up your shop", robots: { index: false } };
 
@@ -14,8 +15,8 @@ export default function OnboardingPage() {
     <>
       <AppHeader />
       <main id="main">
-        <Container className="py-12 sm:py-16">
-          <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-white/70" />}>
+        <Container className="py-8 sm:py-12">
+          <Suspense fallback={<WizardSkeleton />}>
             <OnboardingContent />
           </Suspense>
         </Container>
@@ -24,51 +25,29 @@ export default function OnboardingPage() {
   );
 }
 
-const steps: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: Store, title: "Shop details", body: "Shop name, GST number and billing preferences." },
-  { icon: Building2, title: "Branches", body: "Add each outlet and its address." },
-  { icon: Users, title: "Team", body: "Invite staff and set what each person can do." },
-];
-
 async function OnboardingContent() {
   const user = await requireUser("/onboarding");
-  if (user.onboardingCompleted) redirect("/dashboard");
-  const firstName = user.name.split(" ")[0];
+  // Members already have a workspace: never register them twice.
+  const workspace = await findUserWorkspace(user.id);
+  if (workspace) redirect(`/w/${workspace.slug}`);
 
+  const draft = await loadDraft(user.id);
+  return <Wizard user={{ name: user.name, email: user.email }} draft={draft} />;
+}
+
+function WizardSkeleton() {
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
-      <section aria-labelledby="onboarding-title">
-        <p className="text-sm font-semibold text-mint-600">Shop setup</p>
-        <h1 id="onboarding-title" className="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-          Welcome to SoleSync, {firstName}
-        </h1>
-        <p className="mt-4 max-w-xl text-lg text-muted">
-          Your account is ready. Shop setup opens in the next release of the beta; these are the steps it will walk you
-          through.
-        </p>
-        <ol className="mt-8 space-y-4">
-          {steps.map((step, i) => {
-            const Icon = step.icon;
-            return (
-              <li key={step.title} className="card flex items-center gap-4 p-4">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-forest-900 text-mint-400">
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-bold text-ink">
-                    {i + 1}. {step.title}
-                  </h2>
-                  <p className="text-sm text-muted">{step.body}</p>
-                </div>
-                <span className="rounded-full bg-mint-50 px-3 py-1 text-xs font-medium text-forest-800 ring-1 ring-mint-200">
-                  Coming soon
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-      <AccountCard user={user} />
+    <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12" aria-busy="true" aria-label="Loading shop setup">
+      <div className="space-y-3">
+        <div className="h-4 w-24 animate-pulse rounded bg-white/70" />
+        <div className="h-8 w-48 animate-pulse rounded-lg bg-white/70" />
+        <div className="hidden space-y-2 pt-6 lg:block">
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="h-13 animate-pulse rounded-2xl bg-white/50" />
+          ))}
+        </div>
+      </div>
+      <div className="h-[32rem] animate-pulse rounded-3xl bg-white/70" />
     </div>
   );
 }

@@ -4,6 +4,15 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Logo uploads go through a server action; logos are capped at 2 MB, the
+    // form adds a little overhead on top.
+    serverActions: { bodySizeLimit: "3mb" },
+  },
+  images: {
+    // Shop logos are served from Cloudinary.
+    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com", pathname: "/**" }],
+  },
   turbopack: {
     rules: {
       "*.css": {

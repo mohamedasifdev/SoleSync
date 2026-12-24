@@ -8,7 +8,7 @@ import { auth } from "@/auth";
  * itself. This is a first gate, not the only one.
  */
 
-const PROTECTED = ["/onboarding", "/dashboard"];
+const PROTECTED = ["/onboarding", "/dashboard", "/workspace", "/w"];
 /** Pages a signed-in user has no reason to see. */
 const GUEST_ONLY = ["/login", "/signup", "/forgot-password"];
 
@@ -32,5 +32,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/onboarding/:path*", "/dashboard/:path*", "/login", "/signup", "/forgot-password"],
+  matcher: ["/onboarding/:path*", "/dashboard/:path*", "/workspace/:path*", "/w/:path*", "/login", "/signup", "/forgot-password"],
 };
