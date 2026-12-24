@@ -3,6 +3,7 @@ import { AuthButton } from "@/components/ui/AuthButton";
 import { ButtonLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Container";
 import { Reveal } from "@/components/ui/Reveal";
+import { SplitHeading } from "@/components/ui/SplitHeading";
 import { ShoeShowcase } from "@/components/showcase/ShoeShowcase";
 import { site } from "@/lib/site";
 
@@ -16,9 +17,9 @@ export function CallToAction() {
           <div className="dot-grid pointer-events-none absolute inset-0 opacity-30 invert" aria-hidden="true" />
           <div className="relative grid items-center gap-10 lg:grid-cols-[1.3fr_1fr]">
             <div>
-              <h2 id="cta-title" className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              <SplitHeading id="cta-title" className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
                 Ready to run your footwear store smarter?
-              </h2>
+              </SplitHeading>
               <p className="mt-4 max-w-xl text-lg leading-relaxed text-mint-100/80">
                 Bring billing, size-wise stock and branch analytics into one place. {site.tagline}
               </p>

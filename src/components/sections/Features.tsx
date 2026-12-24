@@ -80,8 +80,8 @@ export function Features() {
 function FeatureCard({ feature }: { feature: Feature }) {
   const Icon = feature.icon;
   return (
-    <article className="card group h-full p-6 transition-shadow duration-300 hover:shadow-lift sm:p-6">
-      <div className="flex size-12 items-center justify-center rounded-2xl bg-forest-900 text-mint-400">
+    <article data-spotlight="" className="card card-hover group h-full p-6">
+      <div className="icon-tilt flex size-12 items-center justify-center rounded-2xl bg-forest-900 text-mint-400">
         <Icon className="size-5" aria-hidden="true" />
       </div>
       <h3 className="mt-4 text-lg font-bold text-ink">{feature.title}</h3>

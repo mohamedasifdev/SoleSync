@@ -40,9 +40,10 @@ export function HowItWorks() {
               <li key={step.title} className="relative">
                 <Reveal
                   delay={i * 0.06}
-                  className="card flex h-full gap-4 p-4 md:flex-col md:items-center md:px-4 md:py-6 md:text-center"
+                  data-spotlight=""
+                  className="card card-hover group flex h-full gap-4 p-4 md:flex-col md:items-center md:px-4 md:py-6 md:text-center"
                 >
-                  <div className="relative flex size-14 shrink-0 items-center justify-center rounded-2xl bg-forest-900 text-mint-400 ring-4 ring-mint-100">
+                  <div className="icon-tilt relative flex size-14 shrink-0 items-center justify-center rounded-2xl bg-forest-900 text-mint-400 ring-4 ring-mint-100">
                     <Icon className="size-5" aria-hidden="true" />
                     <span className="absolute -top-2 -end-2 flex size-6 items-center justify-center rounded-full bg-mint-400 text-xs font-bold text-forest-950">
                       {i + 1}

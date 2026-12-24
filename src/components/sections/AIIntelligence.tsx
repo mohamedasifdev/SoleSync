@@ -51,10 +51,11 @@ export function AIIntelligence() {
               <li key={c.title}>
                 <Reveal
                   delay={(i % 2) * 0.06}
-                  className="flex h-full flex-col rounded-3xl bg-forest-900 p-6 ring-1 ring-white/10 sm:p-6"
+                  data-spotlight=""
+                  className="card-hover group flex h-full flex-col rounded-3xl bg-forest-900 p-6 ring-1 ring-white/10 hover:ring-mint-400/40 sm:p-6"
                 >
                   <div className="flex items-center gap-4">
-                    <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-mint-400 text-forest-950">
+                    <div className="icon-tilt flex size-12 shrink-0 items-center justify-center rounded-2xl bg-mint-400 text-forest-950">
                       <Icon className="size-5" aria-hidden="true" />
                     </div>
                     <h3 className="text-lg font-bold text-white">{c.title}</h3>

@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Reveal } from "./Reveal";
+import { SplitHeading } from "./SplitHeading";
 
 type SectionHeadingProps = {
   eyebrow: string;
-  title: ReactNode;
+  title: string;
   description?: ReactNode;
   align?: "left" | "center";
   tone?: "light" | "dark";
@@ -38,7 +39,7 @@ export function SectionHeading({
       >
         {eyebrow}
       </p>
-      <h2
+      <SplitHeading
         id={id}
         className={cn(
           "mt-2 text-3xl font-bold tracking-tight sm:text-4xl",
@@ -46,7 +47,7 @@ export function SectionHeading({
         )}
       >
         {title}
-      </h2>
+      </SplitHeading>
       {description && (
         <p
           className={cn(

@@ -23,37 +23,39 @@ export function Hero() {
   return (
     <section id="home" aria-labelledby="hero-title" className="relative isolate pt-8 pb-20 sm:pt-12 xl:pt-16 xl:pb-24">
       <HeroBackdrop />
-      <Container className="grid items-center gap-12 xl:grid-cols-[1.05fr_1fr] xl:gap-10">
+      <Container>
+        <HeroIntro className="grid items-center gap-12 xl:grid-cols-[1.05fr_1fr] xl:gap-10">
         <div>
-          <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-forest-800 shadow-card">
+          <p data-intro="badge" className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-forest-800 shadow-card">
             <span className="size-1.5 rounded-full bg-mint-500" aria-hidden="true" />
             Built for footwear retailers
           </p>
           <h1
             id="hero-title"
-            className="mt-6 max-w-[680px] bg-linear-to-r from-ink to-forest-600 bg-clip-text text-4xl font-bold tracking-tight text-transparent sm:text-5xl xl:text-6xl"
+            data-intro="title"
+            className="mt-6 max-w-[680px] text-4xl font-bold tracking-tight text-ink sm:text-5xl xl:text-6xl"
           >
-            <span className="block">Every pair, every size.</span>
-            <span className="block">Perfectly synced.</span>
+            <span className="block">Every pair, every size.</span>{" "}
+            <span className="block text-forest-600">Perfectly synced.</span>
           </h1>
-          <p className="mt-6 max-w-[680px] text-lg text-muted">
+          <p data-intro="fade" className="mt-6 max-w-[680px] text-lg text-muted">
             SoleSync brings billing, size-wise inventory, branch analytics and AI insights into one
             workspace. Know what sells, what to reorder and what is sitting on the shelf.
           </p>
 
-          <div className="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          <div data-intro="fade" className="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
             <AuthButton action="signup" size="lg" label={site.offer.cta} className="w-full sm:w-auto" />
             <ButtonLink href="#features" variant="ghost" size="lg" className="w-full sm:w-auto">
               Explore features
               <ArrowDown className="size-4" aria-hidden="true" />
             </ButtonLink>
           </div>
-          <p className="mt-3 flex items-center gap-2 text-sm text-muted">
+          <p data-intro="fade" className="mt-3 flex items-center gap-2 text-sm text-muted">
             <ShieldCheck className="size-4 text-mint-600" aria-hidden="true" />
             {site.offer.assurance}
           </p>
 
-          <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2">
+          <ul data-intro="fade" className="mt-8 flex flex-wrap gap-x-6 gap-y-2">
             {highlights.map((item) => (
               <li key={item} className="flex items-center gap-2 text-sm font-medium text-ink-soft">
                 <CheckCircle2 className="size-4 text-mint-600" aria-hidden="true" />
@@ -63,8 +65,9 @@ export function Hero() {
           </ul>
         </div>
 
-        <HeroIntro className="mx-auto w-full max-w-xl xl:max-w-none">
+        <div className="mx-auto w-full max-w-xl xl:max-w-none">
           <HeroVisual />
+        </div>
         </HeroIntro>
       </Container>
     </section>

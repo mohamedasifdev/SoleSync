@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { Container, Section } from "@/components/ui/Container";
 import { Reveal } from "@/components/ui/Reveal";
-import { SoleScanDevice } from "@/components/illustrations/SoleScanDevice";
+import { SplitHeading } from "@/components/ui/SplitHeading";
+import { SoleScanVisual } from "@/components/showcase/SoleScanVisual";
 
 type Capability = { icon: LucideIcon; title: string; description: string };
 
@@ -36,7 +37,7 @@ export function SoleScan() {
               <span className="size-1.5 rounded-full bg-mint-500" aria-hidden="true" />
               Concept design, in development
             </span>
-            <SoleScanDevice className="relative mx-auto mt-4 max-w-sm" />
+            <SoleScanVisual />
             <ul className="relative mt-4 flex flex-wrap justify-center gap-2">
               {specs.map((s) => (
                 <li key={s} className="rounded-full bg-white px-3 py-1 text-xs font-medium text-ink-soft ring-1 ring-line">
@@ -50,9 +51,9 @@ export function SoleScan() {
         <div className="order-1 lg:order-2">
           <Reveal>
             <p className="text-sm font-semibold tracking-wide text-mint-600 uppercase">SoleScan IoT</p>
-            <h2 id="solescan-title" className="mt-3 text-3xl font-bold tracking-tight text-balance text-ink sm:text-4xl">
+            <SplitHeading id="solescan-title" className="mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
               Scan a box. Everything else is synced.
-            </h2>
+            </SplitHeading>
             <p className="mt-4 text-lg leading-relaxed text-muted">
               SoleScan is our proposed ESP32-based wireless QR and barcode scanner, designed to work
               natively with SoleSync at the counter and in the stockroom.
@@ -73,8 +74,8 @@ export function SoleScan() {
               const Icon = c.icon;
               return (
                 <li key={c.title} className={i === capabilities.length - 1 ? "sm:col-span-2" : undefined}>
-                  <Reveal delay={i * 0.05} className="flex h-full gap-3 rounded-2xl bg-white p-4 ring-1 ring-line">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-forest-900 text-mint-400">
+                  <Reveal delay={i * 0.05} data-spotlight="" className="card-hover group flex h-full gap-3 rounded-2xl bg-white p-4 ring-1 ring-line hover:ring-mint-300">
+                    <div className="icon-tilt flex size-10 shrink-0 items-center justify-center rounded-xl bg-forest-900 text-mint-400">
                       <Icon className="size-4.5" aria-hidden="true" />
                     </div>
                     <div>

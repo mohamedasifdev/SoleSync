@@ -58,6 +58,9 @@
   --animate-float-shadow: float-shadow 6s ease-in-out infinite;
   --animate-spin-slow: spin 24s linear infinite;
   --animate-sweep: sweep 7s ease-in-out infinite;
+  --animate-signal: signal 2.4s ease-in-out infinite;
+  --animate-beam: beam 2.4s ease-in-out infinite;
+  --animate-scan-line: scan-line 1.2s ease-in-out infinite alternate;
 
   @keyframes float {
     0%,
@@ -77,6 +80,34 @@
     50% {
       transform: scaleX(0.82);
       opacity: 0.28;
+    }
+  }
+  /* SoleScan overlay. Each ends on its resting frame, so reduced motion
+     (one near-instant iteration) leaves the overlay fully visible. */
+  @keyframes signal {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.25;
+    }
+  }
+  @keyframes beam {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @keyframes scan-line {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(200px);
     }
   }
   @keyframes sweep {
@@ -175,5 +206,75 @@
   .js [data-intro] {
     opacity: 1;
     animation: none;
+  }
+}
+
+/* ---------- Text split (GSAP SplitText) ----------
+   Word masks clip overflow; a little padding keeps descenders and accents
+   inside the mask, and the negative margin keeps line spacing unchanged. */
+.split-word {
+  padding-block: 0.06em 0.14em;
+  margin-block: -0.06em -0.14em;
+  transform-origin: 0% 100%;
+}
+
+/* ---------- Hover ---------- */
+@utility card-hover {
+  transition-property: translate, box-shadow, --tw-ring-color;
+  transition-duration: 400ms;
+  transition-timing-function: var(--ease-fluid);
+  &:hover {
+    translate: 0 -4px;
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+/* Icon tiles inside a hovered card tilt and lift slightly. */
+.icon-tilt {
+  transition: rotate 400ms var(--ease-fluid), scale 400ms var(--ease-fluid);
+}
+.group:hover .icon-tilt {
+  rotate: -8deg;
+  scale: 1.08;
+}
+
+/* A soft mint glow that follows the pointer (--mx/--my set by Cursor.tsx). */
+[data-spotlight] {
+  position: relative;
+  isolation: isolate;
+}
+[data-spotlight]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgb(95 207 152 / 0.16),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 400ms var(--ease-fluid);
+  pointer-events: none;
+}
+[data-spotlight]:hover::after {
+  opacity: 1;
+}
+
+/* ---------- Custom cursor ----------
+   Applied by Cursor.tsx only for mouse pointers without reduced motion. */
+.custom-cursor,
+.custom-cursor * {
+  cursor: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-hover:hover {
+    translate: none;
+  }
+  .group:hover .icon-tilt {
+    rotate: none;
+    scale: none;
   }
 }
