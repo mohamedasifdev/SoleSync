@@ -80,7 +80,7 @@ function HeroVisual() {
       {/* Product spotlight */}
       <div
         data-intro="stage"
-        className="relative overflow-hidden rounded-4xl bg-linear-to-br from-forest-900 via-forest-700 to-mint-500 pb-12 shadow-lift sm:pb-16"
+        className="relative overflow-hidden rounded-4xl bg-linear-to-br from-forest-900 via-forest-700 to-mint-500 pb-20 shadow-lift sm:pb-28"
       >
         <div className="dot-grid pointer-events-none absolute inset-y-0 end-0 w-1/2 opacity-30 invert" aria-hidden="true" />
         <div className="relative z-10 flex items-start justify-between gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
@@ -99,43 +99,45 @@ function HeroVisual() {
       </div>
 
       {/* Data cards overlapping the spotlight */}
-      <div className="relative -mt-12 grid gap-3 px-3 sm:-mt-16 sm:grid-cols-[1.25fr_1fr] sm:gap-4 sm:px-4">
-        <div data-intro="card" className="card p-4 sm:p-6">
+      <div className="relative -mt-16 grid gap-3 px-3 sm:-mt-24 sm:grid-cols-[1.25fr_1fr] sm:gap-4 sm:px-5">
+        <div data-intro="card" className="glass flex flex-col justify-between gap-3 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-ink">Stock by size</p>
             <DemoBadge />
           </div>
-          <ul className="mt-3 grid grid-cols-5 gap-1">
+          <ul className="grid grid-cols-5 gap-1.5">
             {sizes.map((s) => (
               <li
                 key={s.size}
                 className={cn(
                   "flex flex-col items-center rounded-xl py-2 ring-1",
-                  s.low ? "bg-forest-900 text-white ring-forest-900" : "bg-white text-ink ring-line",
+                  s.low
+                    ? "bg-forest-900/90 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] ring-forest-900/40"
+                    : "bg-white/45 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] ring-white/70",
                 )}
               >
                 <span className="text-sm font-semibold">{s.size}</span>
-                <span className={cn("text-xs", s.low ? "text-mint-300" : "text-muted")}>{s.units} prs</span>
+                <span className={cn("text-xs", s.low ? "text-mint-300" : "text-ink-soft")}>{s.units} prs</span>
               </li>
             ))}
           </ul>
-          <p className="mt-3 flex items-center gap-1 text-xs font-medium text-warning">
+          <p className="flex items-center gap-1 text-xs font-semibold text-warning">
             <TriangleAlert className="size-3.5" aria-hidden="true" />
             Low stock: UK 8.5, 2 pairs left
           </p>
         </div>
 
-        <div data-intro="card" className="card flex flex-col justify-between gap-3 p-4 sm:p-6">
+        <div data-intro="card" className="glass flex flex-col justify-between gap-3 p-4 sm:p-5">
           <div>
-            <p className="text-xs font-medium text-muted">Today&apos;s sales</p>
+            <p className="text-xs font-medium text-ink-soft">Today&apos;s sales</p>
             <p className="mt-1 text-2xl font-bold tracking-tight text-ink">₹64,300</p>
-            <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-mint-600">
+            <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-forest-700">
               <TrendingUp className="size-3.5" aria-hidden="true" />
               +14% vs last Sunday
             </p>
           </div>
-          <div className="flex items-start gap-2 rounded-xl bg-mint-50 p-2">
-            <Sparkles className="mt-0.5 size-4 shrink-0 text-mint-600" aria-hidden="true" />
+          <div className="flex items-start gap-2 rounded-xl bg-white/45 p-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] ring-1 ring-white/70">
+            <Sparkles className="mt-0.5 size-4 shrink-0 text-forest-700" aria-hidden="true" />
             <p className="text-xs text-ink-soft">
               <span className="font-semibold text-ink">Reorder 12 pairs</span> of UK 8.5 before Friday.
             </p>
