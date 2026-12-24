@@ -7,7 +7,7 @@ Phase 1: marketing landing page. Phase 2: authentication.
 ## Stack
 
 Next.js 16 (App Router, Cache Components), TypeScript, Tailwind CSS v4, Lucide React, Framer Motion (UI motion), GSAP with ScrollTrigger (hero intro and the scroll-driven tagline).
-Auth: Auth.js v5 (`next-auth@beta`), Google OAuth, MongoDB with Mongoose, bcrypt, Zod, Resend.
+Auth: Auth.js v5 (`next-auth@beta`), Google OAuth, MongoDB with Mongoose, bcrypt, Zod, Nodemailer (Gmail SMTP).
 
 ## Setup
 
@@ -17,9 +17,9 @@ cp .env.example .env.local   # then fill in the values
 npm run dev
 ```
 
-You need MongoDB (local or Atlas) and an `AUTH_SECRET` (`npx auth secret`). Google sign-in and Resend are
-optional in development: without Google keys the Google button is disabled, and without `RESEND_API_KEY`
-emails (verification, reset) are printed to the dev server console. Both are required in production.
+You need MongoDB (local or Atlas) and an `AUTH_SECRET` (`npx auth secret`). Google sign-in and email are
+optional in development: without Google keys the Google button is disabled, and without `SMTP_USER`/`SMTP_PASS`
+emails (verification, reset, invitations) are printed to the dev server console. Both are required in production.
 Cloudinary is optional too: without its keys, logo upload is switched off and shops use an initials logo.
 
 ## Scripts
@@ -29,6 +29,8 @@ npm run dev     # http://localhost:3000
 npm run build
 npm start
 npm run lint
+npm run email:check                       # test SMTP login (reads .env.local)
+npm run email:check -- you@example.com    # ...and send one test email
 ```
 
 ## Structure
@@ -47,7 +49,7 @@ src/
   hooks/                  useElementWidth
   lib/                    site.ts (nav, brand copy, beta offer), demo-data.ts, format.ts, halftone.ts, cn.ts
 design/                   solesync-runner.svg: source artwork for the earlier shoe render
-public/images/            solesync-logo.png + solesync-logo-light.png (for dark surfaces);
+public/images/            solesync-logo.svg + solesync-logo-light.svg (for dark surfaces);
                           solesync-shoe.png: hero product image; solescan-scanner.webp: SoleScan device
                           (lossless WebP). next/image serves resized AVIF/WebP for both.
 ```
@@ -77,7 +79,7 @@ public/images/            solesync-logo.png + solesync-logo-light.png (for dark 
 
 **Code:** `src/auth.ts` (Auth.js config), `src/proxy.ts` (route guard), `src/app/actions/auth.ts` (server
 actions), `src/lib/auth/*` (validation, tokens, rate limiting, passwords, Google linking, session DAL),
-`src/lib/email.ts`, `src/models/*` (User, AuthToken, RateLimit), `src/components/auth/*` (forms and layout).
+`src/lib/email/*`, `src/models/*` (User, AuthToken, RateLimit), `src/components/auth/*` (forms and layout).
 
 **Security decisions**
 
@@ -199,3 +201,53 @@ recorded in `AuditLog` and shown to owners on the Team page.
 
 **Not in this phase:** per-member custom permissions, a manager inviting staff, editing business settings in the
 app, multiple shops created by one owner, and the billing, stock and report features the permissions describe.
+
+## Email (Nodemailer + Gmail SMTP)
+
+`src/lib/email/` is the only place that sends email: `transport.ts` (SMTP connection, sending, error
+classification, safe logs), `templates.ts` (one HTML + plain-text layout) and `index.ts` (one function per email).
+
+| Email | When |
+|---|---|
+| Verify your email | sign up, resend verification |
+| Reset your password | forgot password |
+| Password changed | after a reset |
+| You already have an account | someone signs up with a registered email |
+| Google sign-in added | an account is linked to Google |
+| Shop invitation | invite or resend from the Team page |
+
+**Gmail setup.** Turn on 2-Step Verification for the Gmail account, create an App Password at
+https://myaccount.google.com/apppasswords, and set `SMTP_USER` (the Gmail address) and `SMTP_PASS` (the App
+Password, never the account password) in `.env.local`. Keep `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`,
+`SMTP_SECURE=true`. `EMAIL_FROM` may stay empty (it then uses `SMTP_USER`); if set, it must be the same address
+or a verified Gmail "Send mail as" alias. Check with `npm run email:check -- you@example.com`.
+
+**Behaviour.**
+- Without SMTP settings, development prints each email (with its link) to the server console; production
+  sends nothing and logs "SMTP is not configured".
+- Sign up, forgot password and resend verification send in the background and always show the same answer,
+  so the response never reveals whether an account exists. Delivery failures go to the server log only.
+- Invitations report the real outcome to the owner: "sent", or an error such as "the email service could not
+  be reached". A failed invitation stays valid and can be resent at once.
+- Duplicates are prevented by the existing rate limits and resend cooldowns, plus a 60-second guard against
+  sending an identical message twice.
+- Logs show the error kind, SMTP code and a masked recipient (`ab***@gmail.com`), never passwords. Links appear
+  in the log only in development.
+
+**Email deliverability.** Messages are sent over TLS from an authenticated Gmail account with the display name
+"SoleSync", as multipart HTML + plain text, with no images, tracking or marketing content, one action link per
+email, and `Auto-Submitted: auto-generated`. This helps, but no setup guarantees inbox placement: Gmail and
+other providers decide that from reputation and recipient behaviour. A personal Gmail account is also limited
+to roughly 500 recipients a day.
+
+**Custom domain (future).** Before sending as e.g. `no-reply@your-domain.com` (Google Workspace, or a
+transactional provider through `SMTP_*`), publish for that domain:
+- **SPF** — a TXT record listing the sending service, e.g. `v=spf1 include:_spf.google.com ~all` for Google
+  Workspace. Only one SPF record per domain.
+- **DKIM** — generate the key in the provider's admin console (Google Admin > Apps > Gmail > Authenticate email)
+  and publish the TXT record it gives (`google._domainkey`), then start authentication.
+- **DMARC** — a TXT record at `_dmarc`, starting with monitoring:
+  `v=DMARC1; p=none; rua=mailto:dmarc-reports@your-domain.com`, then `p=quarantine` or `p=reject` once reports
+  show SPF/DKIM pass and align with the From domain.
+Then set `EMAIL_FROM` to the new address and confirm the headers of a test email show `spf=pass`, `dkim=pass`
+and `dmarc=pass` (Gmail: "Show original").

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import { hashToken } from "@/lib/auth/tokens";
 import { rateLimit, retryMessage } from "@/lib/auth/rate-limit";
-import { sendInvitationEmail } from "@/lib/email";
+import { EmailError, sendInvitationEmail, type SendResult } from "@/lib/email";
 import { Branch } from "@/models/Branch";
 import { Invitation } from "@/models/Invitation";
 import { Shop } from "@/models/Shop";
@@ -20,9 +20,30 @@ import { ROLE_LABELS, isRole, type InvitableRole, type Role } from "./permission
  */
 
 export const INVITE_DAYS = 7;
+
+/** What the owner is told about the invitation email. Never claims delivery that did not happen. */
+function deliveryNote(result: SendResult | EmailError | unknown, email: string, resent = false) {
+  if (!(result instanceof EmailError) && (result as SendResult)?.status === "sent") {
+    return { ok: true as const, message: `Invitation ${resent ? "resent" : "sent"} to ${email}.` };
+  }
+  if (!(result instanceof EmailError) && (result as SendResult)?.status === "printed") {
+    return { ok: true as const, message: `Invitation saved. Email is not set up in development, so the link was printed in the server console.` };
+  }
+  const kind = result instanceof EmailError ? result.kind : "unknown";
+  const why =
+    kind === "rejected"
+      ? "the mail server refused this address. Check it, then revoke and invite again."
+      : kind === "auth" || kind === "not_configured"
+        ? "email is not set up correctly on the server. Ask your SoleSync administrator."
+        : kind === "connection" || kind === "temporary"
+          ? "the email service could not be reached. Try Resend in a few minutes."
+          : "the email could not be sent. Try Resend in a few minutes.";
+  return { ok: false as const, message: `${resent ? "The invitation is still valid, but" : "The invitation was saved, but"} ${why}` };
+}
 const RESEND_COOLDOWN_MS = 60_000;
 
-export type Outcome = { ok: true; message?: string } | { ok: false; message: string; field?: string };
+/** `changed` marks a failure that still altered data (the page should refresh). */
+export type Outcome = { ok: true; message?: string } | { ok: false; message: string; field?: string; changed?: boolean };
 
 const oid = (id: string) => new Types.ObjectId(id);
 
@@ -98,8 +119,9 @@ export async function inviteMember(
     details: { role: input.role, branches: branches.map((b) => b.name) },
   });
 
+  let delivery: SendResult | unknown;
   try {
-    await sendInvitationEmail({
+    delivery = await sendInvitationEmail({
       to: input.email,
       shopName: ctx.shop.displayName,
       inviterName: await actorName(ctx.userId),
@@ -109,10 +131,14 @@ export async function inviteMember(
       expiresInDays: INVITE_DAYS,
     });
   } catch (error) {
-    console.error("[team] invitation email failed", error);
-    return { ok: true, message: "Invitation saved, but the email could not be sent. Try Resend in a minute." };
+    delivery = error;
   }
-  return { ok: true, message: `Invitation sent to ${input.email}.` };
+  const note = deliveryNote(delivery, input.email);
+  if (note.ok) return note;
+  // The invitation exists but its email failed: report the failure, and let
+  // the owner resend at once instead of waiting out the cooldown.
+  await Invitation.updateOne({ _id: invitationId }, { lastSentAt: new Date(0) });
+  return { ...note, changed: true };
 }
 
 export async function resendInvitation(ctx: WorkspaceContext, invitationId: string): Promise<Outcome> {
@@ -136,8 +162,9 @@ export async function resendInvitation(ctx: WorkspaceContext, invitationId: stri
   if (updated.modifiedCount === 0) return { ok: false, message: "This invitation can no longer be resent." };
 
   await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "invitation.resent", targetType: "invitation", targetId: invitationId, targetLabel: invitation.email });
+  let delivery: SendResult | unknown;
   try {
-    await sendInvitationEmail({
+    delivery = await sendInvitationEmail({
       to: invitation.email,
       shopName: ctx.shop.displayName,
       inviterName: await actorName(ctx.userId),
@@ -147,10 +174,15 @@ export async function resendInvitation(ctx: WorkspaceContext, invitationId: stri
       expiresInDays: INVITE_DAYS,
     });
   } catch (error) {
-    console.error("[team] invitation email failed", error);
-    return { ok: false, message: "The email could not be sent. Try again in a minute." };
+    delivery = error;
   }
-  return { ok: true, message: `Invitation resent to ${invitation.email}.` };
+  const note = deliveryNote(delivery, invitation.email, true);
+  if (!note.ok) {
+    // Let the owner retry at once instead of waiting out the cooldown.
+    await Invitation.updateOne({ _id: invitation._id }, { lastSentAt: new Date(0) });
+    return { ...note, changed: true };
+  }
+  return note;
 }
 
 export async function revokeInvitation(ctx: WorkspaceContext, invitationId: string): Promise<Outcome> {

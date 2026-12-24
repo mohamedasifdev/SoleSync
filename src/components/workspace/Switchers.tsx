@@ -2,7 +2,6 @@
 
 import { Building2, Check, ChevronsUpDown, Loader2, Plus, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { selectBranchAction } from "@/app/actions/workspace";
 import { ShopLogo } from "@/components/onboarding/ShopLogo";
 import { LogoMark } from "@/components/ui/Logo";
@@ -32,10 +31,10 @@ export function WorkspaceSwitcher({
           <span className="truncate leading-tight font-bold text-ink">{current.displayName}</span>
           {open !== undefined && <ChevronsUpDown className="size-3.5 shrink-0 text-muted" aria-hidden="true" />}
         </span>
-        <span className="flex items-center gap-1 text-[11px] whitespace-nowrap text-muted">
+        <span className="flex items-center gap-1 overflow-hidden text-[11px] whitespace-nowrap text-muted">
           Powered by <LogoMark className="h-3.5!" />
           <span className="font-bold tracking-tight text-ink">
-            Sole<span className="text-mint-600">Sync</span>
+            Sole<span className="text-sync">Sync</span>
           </span>
         </span>
       </span>
@@ -148,30 +147,5 @@ export function BranchSwitcher({ slug, branches, currentId }: { slug: string; br
       </Popover>
       {result && !result.ok && <Notice result={result} className="absolute right-4 mt-2 max-w-xs" />}
     </div>
-  );
-}
-
-export function WorkspaceNav({ slug, items }: { slug: string; items: { href: string; label: string }[] }) {
-  const pathname = usePathname();
-  return (
-    <nav aria-label="Workspace" className="-mb-px flex gap-1 overflow-x-auto">
-      {items.map((item) => {
-        const href = `/w/${slug}${item.href}`;
-        const active = item.href === "" ? pathname === href : pathname.startsWith(href);
-        return (
-          <Link
-            key={item.href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "border-b-2 px-3 py-3 text-sm font-semibold whitespace-nowrap transition-colors",
-              active ? "border-forest-900 text-forest-900" : "border-transparent text-muted hover:text-ink",
-            )}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
   );
 }

@@ -3,9 +3,9 @@ import { History } from "lucide-react";
 import { Suspense } from "react";
 import { InvitationList, InviteForm, MemberList } from "@/components/workspace/TeamManager";
 import { Container } from "@/components/ui/Container";
-import { listAudit, type AuditRow } from "@/lib/rbac/branches";
+import { listAudit } from "@/lib/rbac/branches";
 import { can, requireWorkspace } from "@/lib/rbac/context";
-import { ROLE_LABELS, isRole } from "@/lib/rbac/permissions";
+import { describeActivity as describe, formatActivityTime } from "@/lib/rbac/audit-text";
 import { listInvitations, listMembers } from "@/lib/rbac/team";
 
 export const metadata: Metadata = { title: "Team", robots: { index: false } };
@@ -79,7 +79,7 @@ async function Team({ params }: Pick<PageProps<"/w/[slug]/team">, "params">) {
                       <span className="font-semibold">{a.actor}</span> {describe(a)}
                     </p>
                     <p className="text-xs text-muted">
-                      <time dateTime={a.at}>{new Date(a.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}</time>
+                      <time dateTime={a.at}>{formatActivityTime(a.at)}</time>
                     </p>
                   </li>
                 ))}
@@ -90,44 +90,4 @@ async function Team({ params }: Pick<PageProps<"/w/[slug]/team">, "params">) {
       </div>
     </>
   );
-}
-
-function roleName(value: unknown) {
-  return isRole(value) ? ROLE_LABELS[value] : String(value ?? "");
-}
-
-function describe(a: AuditRow) {
-  const t = a.target;
-  switch (a.action) {
-    case "invitation.created":
-      return `invited ${t} as ${roleName(a.details?.role)}`;
-    case "invitation.resent":
-      return `resent the invitation to ${t}`;
-    case "invitation.revoked":
-      return `revoked the invitation to ${t}`;
-    case "invitation.accepted":
-      return `joined as ${roleName(a.details?.role)}`;
-    case "member.role_changed":
-      return `changed ${t} from ${roleName(a.details?.from)} to ${roleName(a.details?.to)}`;
-    case "member.branches_changed":
-      return `changed the branches of ${t}`;
-    case "member.deactivated":
-      return `deactivated ${t}`;
-    case "member.reactivated":
-      return `reactivated ${t}`;
-    case "branch.created":
-      return `created branch ${t}`;
-    case "branch.updated":
-      return `updated branch ${t}`;
-    case "branch.deactivated":
-      return `deactivated branch ${t}`;
-    case "branch.activated":
-      return `reactivated branch ${t}`;
-    case "shop.suspended":
-      return "suspended the shop (SoleSync admin)";
-    case "shop.reactivated":
-      return "reactivated the shop (SoleSync admin)";
-    default:
-      return a.action;
-  }
 }

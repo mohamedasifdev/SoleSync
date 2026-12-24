@@ -1,28 +1,58 @@
-import { LogOut } from "lucide-react";
-import { Suspense } from "react";
-import { logoutAction } from "@/app/actions/auth";
-import { BranchSwitcher, WorkspaceNav, WorkspaceSwitcher } from "@/components/workspace/Switchers";
+import { Suspense, type ReactNode } from "react";
+import { MobileNav, Sidebar } from "@/components/workspace/shell/Sidebar";
+import { NotificationsMenu, ProfileMenu } from "@/components/workspace/shell/TopMenus";
+import { BranchSwitcher, WorkspaceSwitcher } from "@/components/workspace/Switchers";
 import { Container } from "@/components/ui/Container";
+import { loadNotifications } from "@/lib/dashboard/data";
+import { navFor } from "@/lib/dashboard/modules";
 import { DEFAULT_ACCENT } from "@/lib/shop/branding";
-import { can, requireWorkspace } from "@/lib/rbac/context";
+import { requireWorkspace } from "@/lib/rbac/context";
 import { findOwnedWorkspace, listUserWorkspaces } from "@/lib/shop/workspace";
 
+/**
+ * The workspace shell: module sidebar (a drawer below lg) and a top bar with
+ * the workspace, branch, notifications and account menus. Navigation is
+ * built from the member's role on the server; each page still enforces its
+ * own permission, so a hidden link is never the only check.
+ */
 export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
   return (
-    <>
-      <Suspense fallback={<div className="h-[7.25rem] border-b border-line bg-white/80" aria-hidden="true" />}>
-        <WorkspaceHeader params={params} />
+    <div className="flex min-h-dvh">
+      <Suspense fallback={<div className="sticky top-0 hidden h-dvh w-64 shrink-0 bg-forest-950 lg:block" aria-hidden="true" />}>
+        <WorkspaceSidebar params={params} />
       </Suspense>
-      {children}
-    </>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Suspense fallback={<TopBarFrame />}>
+          <WorkspaceTopBar params={params} />
+        </Suspense>
+        {children}
+      </div>
+    </div>
   );
 }
 
-async function WorkspaceHeader({ params }: { params: Promise<{ slug: string }> }) {
+async function WorkspaceSidebar({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  // Same checks as every page below (shared per request); a page never relies on this alone.
+  const { ctx } = await requireWorkspace(slug);
+  return <Sidebar slug={ctx.shop.slug} items={navFor(ctx.role)} />;
+}
+
+function TopBarFrame({ accent, children }: { accent?: string; children?: ReactNode }) {
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-white/85 backdrop-blur-md">
+      <div className="h-1" style={{ backgroundColor: accent || DEFAULT_ACCENT }} aria-hidden="true" />
+      <Container>
+        <div className="flex h-16 items-center gap-2 sm:gap-3">{children}</div>
+      </Container>
+    </header>
+  );
+}
+
+async function WorkspaceTopBar({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  // Same per-request lookup as the page below; the page never relies on this alone.
   const { user, ctx } = await requireWorkspace(slug);
-  const [workspaces, owned] = await Promise.all([listUserWorkspaces(user.id), findOwnedWorkspace(user.id)]);
+  const [workspaces, owned, notifications] = await Promise.all([listUserWorkspaces(user.id), findOwnedWorkspace(user.id), loadNotifications(ctx)]);
   const current = workspaces.find((w) => w.slug === ctx.shop.slug) ?? {
     slug: ctx.shop.slug,
     displayName: ctx.shop.displayName,
@@ -30,39 +60,16 @@ async function WorkspaceHeader({ params }: { params: Promise<{ slug: string }> }
     logoUrl: ctx.shop.logoUrl,
     role: ctx.role,
   };
-  const nav = [
-    { href: "", label: "Overview" },
-    { href: "/branches", label: "Branches" },
-    ...(can(ctx, "members.view") ? [{ href: "/team", label: "Team" }] : []),
-  ];
 
   return (
-    <header className="border-b border-line bg-white/80 backdrop-blur-md">
-      <div className="h-1" style={{ backgroundColor: ctx.shop.accentColor || DEFAULT_ACCENT }} aria-hidden="true" />
-      <Container>
-        <div className="flex h-16 items-center justify-between gap-3">
-          <div className="min-w-0">
-            <WorkspaceSwitcher current={current} workspaces={workspaces} canCreateShop={!owned} isSuperAdmin={user.platformRole === "super_admin"} />
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <BranchSwitcher
-              slug={ctx.shop.slug}
-              branches={ctx.branches.filter((b) => b.status === "active")}
-              currentId={ctx.currentBranch?.id ?? null}
-            />
-            <form action={logoutAction}>
-              <button
-                type="submit"
-                className="inline-flex h-10 items-center gap-2 rounded-full px-3 text-sm font-semibold text-ink-soft transition-colors hover:bg-mint-100 hover:text-forest-900"
-              >
-                <LogOut className="size-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">Log out</span>
-              </button>
-            </form>
-          </div>
-        </div>
-        <WorkspaceNav slug={ctx.shop.slug} items={nav} />
-      </Container>
-    </header>
+    <TopBarFrame accent={ctx.shop.accentColor}>
+      <MobileNav slug={ctx.shop.slug} items={navFor(ctx.role)} />
+      <div className="min-w-0 flex-1">
+        <WorkspaceSwitcher current={current} workspaces={workspaces} canCreateShop={!owned} isSuperAdmin={user.platformRole === "super_admin"} />
+      </div>
+      <BranchSwitcher slug={ctx.shop.slug} branches={ctx.branches.filter((b) => b.status === "active")} currentId={ctx.currentBranch?.id ?? null} />
+      <NotificationsMenu items={notifications} />
+      <ProfileMenu name={user.name} email={user.email} role={ctx.role} slug={ctx.shop.slug} isSuperAdmin={user.platformRole === "super_admin"} />
+    </TopBarFrame>
   );
 }

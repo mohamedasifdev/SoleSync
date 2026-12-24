@@ -65,7 +65,9 @@ export function DashboardPreview() {
             <aside className="hidden w-52 shrink-0 flex-col bg-forest-900 p-4 lg:flex" aria-label="Preview navigation">
               <div className="flex items-center gap-2 px-2 py-1">
                 <LogoMark light className="h-6" />
-                <span className="font-bold text-white">SoleSync</span>
+                <span className="font-bold text-white">
+                  Sole<span className="text-sync">Sync</span>
+                </span>
               </div>
               <ul className="mt-6 space-y-1">
                 {sidebar.map(({ icon: Icon, label }, i) => (

@@ -223,7 +223,7 @@ export function Popover({ trigger, children, align = "start", label }: { trigger
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <button type="button" data-popover-trigger="" aria-expanded={open} aria-controls={id} aria-label={label} onClick={() => setOpen((o) => !o)} className="rounded-xl text-left focus-visible:outline-2 focus-visible:outline-mint-500">
+      <button type="button" data-popover-trigger="" aria-expanded={open} aria-controls={id} aria-label={label} onClick={() => setOpen((o) => !o)} className="max-w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-mint-500">
         {trigger(open)}
       </button>
       {open && (

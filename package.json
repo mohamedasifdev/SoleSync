@@ -7,9 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "platform:role": "node --env-file=.env.local scripts/platform-role.mjs"
+    "platform:role": "node --env-file=.env.local scripts/platform-role.mjs",
+    "email:check": "node --env-file=.env.local scripts/email-check.mjs"
   },
   "dependencies": {
+    "@auth/core": "0.41.3",
     "bcrypt": "^6.0.0",
     "cloudinary": "^2.12.0",
     "framer-motion": "^15.0.3",
@@ -18,9 +20,9 @@
     "mongoose": "^9.13.6",
     "next": "16.5.3",
     "next-auth": "^5.0.0-beta.32",
+    "nodemailer": "^11.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^6.51.2",
     "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
@@ -28,11 +30,15 @@
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bcrypt": "^6.0.0",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "overrides": {
+    "nodemailer": "$nodemailer"
   }
 }

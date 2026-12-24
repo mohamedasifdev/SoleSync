@@ -22,6 +22,9 @@
   --color-mint-500: #2fbf7b;
   --color-mint-600: #1f9d62;
 
+  /* Brand – the "Sync" in the SoleSync wordmark (logo artwork green) */
+  --color-sync: #6bc736;
+
   /* Data viz – single series hue (validated vs white with the warning status) */
   --color-chart: #1a8a5c;
   --color-chart-soft: #d5efe2;

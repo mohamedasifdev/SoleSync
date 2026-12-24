@@ -31,6 +31,7 @@ function fromOutcome(o: Outcome): ActionResult {
     refresh();
     return { ok: true, message: o.message };
   }
+  if (o.changed) refresh();
   return o.field ? { ok: false, fieldErrors: { [o.field]: o.message } } : { ok: false, message: o.message };
 }
 

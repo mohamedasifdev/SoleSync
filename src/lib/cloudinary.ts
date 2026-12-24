@@ -40,6 +40,7 @@ export function uploadShopLogo(bytes: Buffer, ownerId: string): Promise<UploadAp
         transformation: [{ width: 512, height: 512, crop: "limit" }],
         overwrite: false,
         unique_filename: true,
+        timeout: 60_000,
       },
       (error, result) => (error || !result ? reject(error ?? new Error("Upload failed")) : resolve(result)),
     );
@@ -50,4 +51,29 @@ export function uploadShopLogo(bytes: Buffer, ownerId: string): Promise<UploadAp
 export async function deleteAsset(publicId: string) {
   if (!cloudinaryConfigured()) return;
   await client().uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+}
+
+export type CloudinaryFailure = "permission" | "auth" | "rejected" | "unavailable" | "unknown";
+
+/**
+ * Turns a Cloudinary SDK error into a category and a short, secret-free log
+ * line. The SDK rejects with a plain object ({ message, http_code, name }),
+ * which logs as "{}" through console.error, so it is read field by field.
+ */
+export function describeCloudinaryError(error: unknown): { kind: CloudinaryFailure; log: string } {
+  const e = (error ?? {}) as { http_code?: unknown; message?: unknown; name?: unknown; error?: { message?: unknown; http_code?: unknown } };
+  const code = Number(e.http_code ?? e.error?.http_code) || undefined;
+  const raw = String(e.message ?? e.error?.message ?? (error instanceof Error ? error.message : "") ?? "");
+  // Cloudinary prefixes some messages with an internal environment tag; drop it.
+  const message = raw.replace(/^\[[^\]]*\]\s*/, "").slice(0, 200);
+  const name = typeof e.name === "string" ? e.name : "";
+
+  let kind: CloudinaryFailure = "unknown";
+  if (code === 403 || /missing permissions|forbidden/i.test(message)) kind = "permission";
+  else if (code === 401 || /invalid (api[_ ]key|signature)|unknown api key|must supply api_key/i.test(message)) kind = "auth";
+  else if (code === 400 || code === 413 || code === 415) kind = "rejected";
+  else if ((code && code >= 500) || code === 420 || code === 429 || /timeout|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(`${name} ${message}`))
+    kind = "unavailable";
+
+  return { kind, log: `kind=${kind} http_code=${code ?? "none"}${name ? ` name=${name}` : ""} message=${JSON.stringify(message || "(none)")}` };
 }

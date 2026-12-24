@@ -1,190 +1,240 @@
 import type { Metadata } from "next";
-import { Building2, CheckCircle2, KeyRound, MapPin, Palette, Settings2, Store, type LucideIcon } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
-import { AccountCard } from "@/components/auth/AccountCard";
-import { ShopLogo } from "@/components/onboarding/ShopLogo";
+import { Building2, CheckCircle2, PackageSearch, ReceiptText, TrendingUp, TriangleAlert } from "lucide-react";
+import { Suspense } from "react";
+import { PanelBoundary } from "@/components/workspace/dashboard/PanelBoundary";
+import {
+  ActivityList,
+  BranchTable,
+  EmptyState,
+  InsightsPreview,
+  MetricStrip,
+  Panel,
+  PanelSkeleton,
+  QuickActions,
+  SalesChartEmpty,
+  TeamSummaryView,
+} from "@/components/workspace/dashboard/parts";
 import { RoleBadge } from "@/components/workspace/ui";
 import { Container } from "@/components/ui/Container";
-import { can, requireWorkspace } from "@/lib/rbac/context";
-import { PERMISSIONS, ROLE_LABELS, ROLE_PERMISSIONS, ROLE_SUMMARY } from "@/lib/rbac/permissions";
+import {
+  dashboardScope,
+  loadBranchOverview,
+  loadMetrics,
+  loadRecentActivity,
+  loadTeamSummary,
+  quickActionsFor,
+  recentDays,
+  shopTimeZone,
+} from "@/lib/dashboard/data";
+import { can, requireWorkspace, type WorkspaceContext } from "@/lib/rbac/context";
+import { ROLE_LABELS } from "@/lib/rbac/permissions";
 import { first } from "@/lib/search-params";
-import { DEFAULT_ACCENT, cityLine, formatMobile } from "@/lib/shop/branding";
-import { BRANCH_MODES, BUSINESS_TYPES, GST_STATUSES, LANGUAGES, TIMEZONES } from "@/lib/shop/constants";
-import { Branch } from "@/models/Branch";
-import { Shop } from "@/models/Shop";
 
-export const metadata: Metadata = { title: "Workspace", robots: { index: false } };
+export const metadata: Metadata = { title: "Dashboard", robots: { index: false } };
 
-export default function WorkspacePage({ params, searchParams }: PageProps<"/w/[slug]">) {
+export default function DashboardPage({ params, searchParams }: PageProps<"/w/[slug]">) {
   return (
-    <main id="main">
-      <Container className="py-8 sm:py-10">
-        <Suspense fallback={<OverviewSkeleton />}>
-          <Overview params={params} searchParams={searchParams} />
+    <main id="main" className="flex-1">
+      <Container className="py-6 sm:py-8">
+        <Suspense fallback={<DashboardSkeleton />}>
+          <Dashboard params={params} searchParams={searchParams} />
         </Suspense>
       </Container>
     </main>
   );
 }
 
-async function Overview({ params, searchParams }: Pick<PageProps<"/w/[slug]">, "params" | "searchParams">) {
+async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, "params" | "searchParams">) {
   const { slug } = await params;
   const { user, ctx } = await requireWorkspace(slug);
   const query = await searchParams;
   const welcome = first(query.welcome) === "1";
   const joined = first(query.joined) === "1";
 
-  // Every read below is pinned to the authorized shop (and branch).
-  const showBusiness = can(ctx, "settings.view");
-  const [shop, branch] = await Promise.all([
-    showBusiness ? Shop.findById(ctx.shop.id).select("business address preferences").lean() : null,
-    ctx.currentBranch ? Branch.findOne({ _id: ctx.currentBranch.id, shopId: ctx.shop.id }).select("name code isMain address phone").lean() : null,
-  ]);
+  const timeZone = await shopTimeZone(ctx);
+  const scope = dashboardScope(ctx);
+  const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone }).format(new Date());
+  const seesSales = can(ctx, "reports.all") || can(ctx, "reports.branch");
 
   return (
     <>
       {(welcome || joined) && (
-        <div role="status" className="mb-8 flex items-start gap-3 rounded-2xl bg-forest-900 p-5 text-white sm:items-center sm:p-6">
+        <div role="status" className="mb-6 flex items-start gap-3 rounded-2xl bg-forest-900 p-5 text-white sm:items-center sm:p-6">
           <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-mint-400 sm:mt-0" aria-hidden="true" />
           <div>
             <p className="font-bold">{joined ? `Welcome to ${ctx.shop.displayName}` : "Your workspace is ready"}</p>
             <p className="text-sm text-white/75">
-              {joined
-                ? `You joined as ${ROLE_LABELS[ctx.role]}.`
-                : `${ctx.shop.displayName} is set up with its first branch and you as the owner.`}
+              {joined ? `You joined as ${ROLE_LABELS[ctx.role]}.` : `${ctx.shop.displayName} is set up with its first branch and you as the owner.`}
             </p>
           </div>
         </div>
       )}
 
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-semibold text-mint-600">Workspace · {ctx.shop.shopCode}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">{ctx.shop.displayName}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <p className="text-sm text-muted">
+            <time dateTime={new Date().toISOString()}>{today}</time>
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-balance text-ink sm:text-3xl">
+            {ctx.role === "staff" ? `Hello, ${firstName(user.name)}` : "Dashboard"}
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink ring-1 ring-line">
+            <Building2 className="size-3.5 text-forest-800" aria-hidden="true" />
+            Showing {scope.label === "All branches" ? "all branches" : scope.label}
+          </span>
           <RoleBadge role={ctx.role} />
         </div>
-        <p className="mt-2 max-w-2xl text-muted">Billing, products and stock tools arrive in the next phases of the beta.</p>
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid content-start gap-6 md:grid-cols-2">
-          <InfoCard icon={Building2} title="Current branch">
-            {branch ? (
-              <>
-                <Item label="Branch" value={`${branch.name}${branch.isMain ? " (main)" : ""}`} />
-                <Item label="Code" value={branch.code} />
-                <Item label="Location" value={cityLine(branch.address?.city ?? "", branch.address?.district ?? "") || "—"} />
-                {branch.phone && <Item label="Phone" value={formatMobile(branch.phone)} />}
-              </>
-            ) : (
-              <p className="text-sm text-muted">You are not assigned to an active branch yet. Ask the shop owner to assign you.</p>
-            )}
-          </InfoCard>
+      <div className="mt-6 grid grid-cols-1 gap-5">
+        <MetricStrip metrics={loadMetrics(ctx)} scope={scope.label} />
 
-          <InfoCard icon={KeyRound} title="Your access">
-            <p className="text-sm text-ink-soft">{ROLE_SUMMARY[ctx.role]}</p>
-            <ul className="mt-3 space-y-1.5 text-sm">
-              {ROLE_PERMISSIONS[ctx.role]
-                .filter((p) => p !== "workspace.view")
-                .map((p) => (
-                  <li key={p} className="flex items-start gap-2 text-ink">
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-mint-600" aria-hidden="true" />
-                    {PERMISSIONS[p]}
-                  </li>
-                ))}
-            </ul>
-            <p className="mt-3 text-xs text-muted">
-              {ctx.role === "owner" ? "All branches" : `Branches: ${ctx.branches.map((b) => b.name).join(", ") || "none"}`}
-            </p>
-          </InfoCard>
+        {ctx.role === "staff" ? (
+          <StaffBody ctx={ctx} />
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {seesSales && (
+                <Panel id="sales" title="Sales performance" meta="Last 7 days" className="lg:col-span-2">
+                  <SalesChartEmpty days={recentDays(timeZone)} />
+                </Panel>
+              )}
+              <Panel id="actions" title="Quick actions">
+                <QuickActions actions={quickActionsFor(ctx)} />
+              </Panel>
+            </div>
 
-          {shop?.business && (
-            <InfoCard icon={Store} title="Business">
-              <Item label="Owner" value={shop.business.ownerName} />
-              <Item label="Email" value={shop.business.email} />
-              <Item label="Mobile" value={formatMobile(shop.business.mobile)} />
-              <Item label="Type" value={label(BUSINESS_TYPES, shop.business.businessType)} />
-              <Item label="GST" value={shop.business.gstin || label(GST_STATUSES, shop.business.gstStatus)} />
-            </InfoCard>
-          )}
-          {shop?.address && (
-            <InfoCard icon={MapPin} title="Registered address">
-              <p className="text-sm leading-relaxed text-ink">
-                {shop.address.street}
-                <br />
-                {cityLine(shop.address.city, shop.address.district)}
-                <br />
-                {shop.address.state} {shop.address.pincode}
-                <br />
-                {shop.address.country}
-              </p>
-            </InfoCard>
-          )}
-          {shop?.preferences && (
-            <InfoCard icon={Settings2} title="Preferences">
-              <Item label="Language" value={label(LANGUAGES, shop.preferences.language)} />
-              <Item label="Currency" value={shop.preferences.currency} />
-              <Item label="Time zone" value={label(TIMEZONES, shop.preferences.timezone)} />
-              <Item label="UPI ID" value={shop.preferences.upiId || "Not added"} />
-              <Item label="Branches" value={label(BRANCH_MODES, shop.preferences.branchMode)} />
-            </InfoCard>
-          )}
-          {showBusiness && (
-            <InfoCard icon={Palette} title="Branding">
-              <div className="flex items-center gap-4">
-                <ShopLogo name={ctx.shop.displayName} logoUrl={ctx.shop.logoUrl} accent={ctx.shop.accentColor} size="lg" />
-                <div className="min-w-0 text-sm">
-                  <p className="font-semibold text-ink">{ctx.shop.displayName}</p>
-                  <p className="mt-1 flex items-center gap-2 text-muted">
-                    <span className="size-3.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: ctx.shop.accentColor || DEFAULT_ACCENT }} aria-hidden="true" />
-                    {ctx.shop.accentColor || "SoleSync green"} · {ctx.shop.logoUrl ? "Custom logo" : "Initials logo"}
-                  </p>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <Panel id="transactions" title="Recent transactions">
+                <EmptyState icon={ReceiptText} title="No bills yet" needs="billing">
+                  Bills from {scope.label === "All branches" ? "every branch" : scope.label} will be listed here as they are made.
+                </EmptyState>
+              </Panel>
+              {seesSales && (
+                <Panel id="top-products" title="Top-selling products">
+                  <EmptyState icon={TrendingUp} title="Nothing sold yet" needs="billing">
+                    Your best sellers, by pairs sold, will rank here once sales are recorded.
+                  </EmptyState>
+                </Panel>
+              )}
+              <Panel id="inventory-alerts" title="Inventory alerts" className="md:col-span-2 xl:col-span-1">
+                <EmptyState icon={TriangleAlert} title="No stock tracked yet" needs="inventory">
+                  Sizes running low or out of stock will be flagged here.
+                </EmptyState>
+              </Panel>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {seesSales && (
+                <PanelBoundary title={ctx.role === "owner" ? "Branch performance" : "Your branches"}>
+                  <Suspense fallback={<PanelSkeleton className="lg:col-span-2" lines={4} />}>
+                    <BranchPanel ctx={ctx} />
+                  </Suspense>
+                </PanelBoundary>
+              )}
+              {can(ctx, "members.view") && (
+                <div className="grid min-w-0 grid-cols-1 content-start gap-5">
+                  <PanelBoundary title="Team">
+                    <Suspense fallback={<PanelSkeleton lines={4} />}>
+                      <TeamPanel ctx={ctx} />
+                    </Suspense>
+                  </PanelBoundary>
+                  {can(ctx, "audit.view") && (
+                    <PanelBoundary title="Recent activity">
+                      <Suspense fallback={<PanelSkeleton lines={4} />}>
+                        <ActivityPanel ctx={ctx} timeZone={timeZone} />
+                      </Suspense>
+                    </PanelBoundary>
+                  )}
                 </div>
-              </div>
-            </InfoCard>
-          )}
-        </div>
-        <div className="lg:self-start">
-          <AccountCard user={user} />
-        </div>
+              )}
+            </div>
+
+            {seesSales && <InsightsPreview />}
+          </>
+        )}
       </div>
     </>
   );
 }
 
-function InfoCard({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+/** Cashier / staff: their counter work only. No revenue, team or business-wide figures. */
+function StaffBody({ ctx }: { ctx: WorkspaceContext }) {
+  const branch = ctx.currentBranch?.name;
   return (
-    <section className="card p-5 sm:p-6" aria-label={title}>
-      <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
-        <span className="flex size-8 items-center justify-center rounded-xl bg-mint-100 text-forest-900">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        {title}
-      </h2>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
-
-function Item({ label: name, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-4 border-b border-line/70 py-2 text-sm last:border-0">
-      <span className="text-muted">{name}</span>
-      <span className="text-right font-medium break-all text-ink">{value}</span>
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+      <Panel id="actions" title="Quick actions">
+        <QuickActions actions={quickActionsFor(ctx)} />
+      </Panel>
+      <Panel id="transactions" title="Your recent bills">
+        <EmptyState icon={ReceiptText} title="No bills yet" needs="billing">
+          Bills you make{branch ? ` at ${branch}` : ""} will be listed here.
+        </EmptyState>
+      </Panel>
+      <Panel id="inventory-alerts" title="Stock alerts">
+        <EmptyState icon={PackageSearch} title="No stock tracked yet" needs="inventory">
+          Sizes running low{branch ? ` at ${branch}` : ""} will be flagged here so you can tell customers before they ask.
+        </EmptyState>
+      </Panel>
     </div>
   );
 }
 
-const label = (list: readonly { value: string; label: string }[], value: string) => list.find((o) => o.value === value)?.label ?? value;
-
-function OverviewSkeleton() {
+async function BranchPanel({ ctx }: { ctx: WorkspaceContext }) {
+  const branches = (await loadBranchOverview(ctx)) ?? [];
+  const owner = ctx.role === "owner";
   return (
-    <div aria-busy="true" aria-label="Loading workspace" className="space-y-6">
-      <div className="h-10 w-72 animate-pulse rounded-lg bg-white/70" />
-      <div className="grid gap-6 md:grid-cols-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-48 animate-pulse rounded-3xl bg-white/70" />
-        ))}
+    <Panel
+      id="branches"
+      title={owner ? "Branch performance" : "Your branches"}
+      action={{ label: owner ? "Manage branches" : "View branches", href: `/w/${ctx.shop.slug}/branches` }}
+      className="lg:col-span-2 lg:self-start"
+    >
+      <BranchTable branches={branches} />
+      <p className="mt-4 text-xs text-muted">Sales by branch start once Billing / POS is available.</p>
+    </Panel>
+  );
+}
+
+async function TeamPanel({ ctx }: { ctx: WorkspaceContext }) {
+  const team = await loadTeamSummary(ctx);
+  if (!team) return null;
+  return (
+    <Panel id="team" title="Team" action={{ label: can(ctx, "members.manage") ? "Manage team" : "View team", href: `/w/${ctx.shop.slug}/team` }}>
+      <TeamSummaryView team={team} />
+    </Panel>
+  );
+}
+
+async function ActivityPanel({ ctx, timeZone }: { ctx: WorkspaceContext; timeZone: string }) {
+  const rows = (await loadRecentActivity(ctx, 5)) ?? [];
+  return (
+    <Panel id="activity" title="Recent activity" action={rows.length ? { label: "View all", href: `/w/${ctx.shop.slug}/activity` } : undefined}>
+      <ActivityList rows={rows} timeZone={timeZone} empty="Changes to your team and branches will appear here." />
+    </Panel>
+  );
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+function DashboardSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading dashboard">
+      <div className="h-4 w-40 animate-pulse rounded bg-white/70" />
+      <div className="mt-2 h-8 w-56 animate-pulse rounded-lg bg-white/70" />
+      <div className="mt-6 grid grid-cols-1 gap-5">
+        <div className="h-36 animate-pulse rounded-3xl bg-white/70" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          <div className="h-72 animate-pulse rounded-3xl bg-white/70 lg:col-span-2" />
+          <div className="h-72 animate-pulse rounded-3xl bg-white/70" />
+        </div>
+        <div className="grid gap-5 md:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-48 animate-pulse rounded-3xl bg-white/70" />
+          ))}
+        </div>
       </div>
     </div>
   );

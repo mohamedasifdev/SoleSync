@@ -54,7 +54,7 @@ export function BillPreview({ data, className }: { data: BillPreviewData; classN
         <div className="flex items-center justify-center gap-1.5 border-t border-dashed border-ink/25 py-2.5 font-sans text-[11px] text-muted">
           Powered by <LogoMark className="h-3.5!" />
           <span className="font-bold tracking-tight text-ink">
-            Sole<span className="text-mint-600">Sync</span>
+            Sole<span className="text-sync">Sync</span>
           </span>
         </div>
       </div>

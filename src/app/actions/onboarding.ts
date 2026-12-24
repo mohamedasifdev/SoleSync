@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { activeUserId } from "@/lib/rbac/context";
 import { connectDB } from "@/lib/db";
-import { cloudinaryConfigured, deleteAsset, uploadShopLogo } from "@/lib/cloudinary";
+import { cloudinaryConfigured, deleteAsset, describeCloudinaryError, uploadShopLogo, type CloudinaryFailure } from "@/lib/cloudinary";
 import { rateLimit, retryMessage } from "@/lib/auth/rate-limit";
 import { checkLogo } from "@/lib/shop/logo";
 import {
@@ -83,6 +83,15 @@ export async function setStepAction(step: number) {
   await OnboardingDraft.updateOne({ userId }, { step: Math.min(step, draft.completedStep + 1) });
 }
 
+const LOGO_UPLOAD_MESSAGES: Record<CloudinaryFailure, string> = {
+  permission:
+    "Logo upload is not allowed by this server's image storage settings. Continue without a logo for now; the server admin needs to fix the Cloudinary API key permissions.",
+  auth: "Logo upload is not set up correctly on this server. Continue without a logo for now; the server admin needs to check the Cloudinary credentials.",
+  rejected: "This image could not be processed. Try a different PNG, JPG or WebP file.",
+  unavailable: "The image service did not respond. Try again in a moment, or continue without a logo.",
+  unknown: "The logo could not be uploaded. Try again, or continue without one.",
+};
+
 export async function uploadLogoAction(formData: FormData): Promise<LogoResult> {
   const userId = await currentUserId();
   try {
@@ -101,7 +110,15 @@ export async function uploadLogoAction(formData: FormData): Promise<LogoResult> 
       };
     }
 
-    const uploaded = await uploadShopLogo(check.bytes, userId);
+    let uploaded: Awaited<ReturnType<typeof uploadShopLogo>>;
+    try {
+      uploaded = await uploadShopLogo(check.bytes, userId);
+    } catch (error) {
+      const { kind, log } = describeCloudinaryError(error);
+      console.error(`[onboarding] logo upload to Cloudinary failed: ${log}`);
+      return { ok: false, message: LOGO_UPLOAD_MESSAGES[kind] };
+    }
+
     const previous = await OnboardingDraft.findOneAndUpdate(
       { userId },
       {
@@ -110,11 +127,11 @@ export async function uploadLogoAction(formData: FormData): Promise<LogoResult> 
       },
       { upsert: true },
     ).lean();
-    if (previous?.logo?.publicId) await deleteAsset(previous.logo.publicId).catch(() => {});
+    if (previous?.logo?.publicId) await deleteAsset(previous.logo.publicId).catch((e) => console.error(`[onboarding] old logo cleanup failed: ${describeCloudinaryError(e).log}`));
     return { ok: true, logoUrl: uploaded.secure_url };
   } catch (error) {
-    console.error("[onboarding] logo upload failed", error);
-    return { ok: false, message: "The logo could not be uploaded. Try again, or continue without one." };
+    console.error("[onboarding] logo upload failed:", error instanceof Error ? `${error.name}: ${error.message}` : describeCloudinaryError(error).log);
+    return { ok: false, message: "The logo could not be saved. Try again, or continue without one." };
   }
 }
 
@@ -123,7 +140,7 @@ export async function removeLogoAction(): Promise<LogoResult> {
   try {
     await connectDB();
     const previous = await OnboardingDraft.findOneAndUpdate({ userId }, { $set: { logo: null } }).lean();
-    if (previous?.logo?.publicId) await deleteAsset(previous.logo.publicId).catch(() => {});
+    if (previous?.logo?.publicId) await deleteAsset(previous.logo.publicId).catch((e) => console.error(`[onboarding] old logo cleanup failed: ${describeCloudinaryError(e).log}`));
     return { ok: true, logoUrl: null };
   } catch (error) {
     console.error("[onboarding] logo removal failed", error);

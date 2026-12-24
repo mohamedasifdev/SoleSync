@@ -7,6 +7,7 @@ import { auth, googleEnabled, signIn, signOut } from "@/auth";
 import { connectDB } from "@/lib/db";
 import {
   sendAccountExistsEmail,
+  sendGoogleLinkedEmail,
   sendPasswordChangedEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -46,7 +47,12 @@ const str = (formData: FormData, key: string) => {
 };
 
 /** Runs work after the response is sent, so its duration cannot hint at whether an account exists. */
-function background(task: () => Promise<void>) {
+/**
+ * Runs after the response is sent. Used for emails whose outcome must not
+ * change the response (no account enumeration); failures are logged by the
+ * email service with safe diagnostics.
+ */
+function background(task: () => Promise<unknown>) {
   after(async () => {
     try {
       await task();
@@ -358,6 +364,8 @@ export async function linkAccountAction(_prev: FormState, formData: FormData): P
       { _id: user._id },
       { $set: { googleId: consumed.google.id, image: user.image ?? consumed.google.image ?? null } },
     );
+    // Security notification: a new way to sign in was added.
+    background(() => sendGoogleLinkedEmail(user.email));
     // The password was just verified, so sign the user in directly.
     await signIn("credentials", { email: user.email, password, remember: "true", redirect: false });
     destination = homeFor(user.onboardingCompleted);
