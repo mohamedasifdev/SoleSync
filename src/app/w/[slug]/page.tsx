@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Building2, CheckCircle2, PackageSearch, ReceiptText, TrendingUp, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 import { PanelBoundary } from "@/components/workspace/dashboard/PanelBoundary";
 import {
@@ -19,12 +20,14 @@ import { Container } from "@/components/ui/Container";
 import {
   dashboardScope,
   loadBranchOverview,
+  loadInventoryHeadline,
   loadMetrics,
   loadRecentActivity,
   loadTeamSummary,
   quickActionsFor,
   recentDays,
   shopTimeZone,
+  type InventoryHeadline,
 } from "@/lib/dashboard/data";
 import { can, requireWorkspace, type WorkspaceContext } from "@/lib/rbac/context";
 import { ROLE_LABELS } from "@/lib/rbac/permissions";
@@ -51,7 +54,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
   const welcome = first(query.welcome) === "1";
   const joined = first(query.joined) === "1";
 
-  const timeZone = await shopTimeZone(ctx);
+  const [timeZone, stock] = await Promise.all([shopTimeZone(ctx), loadInventoryHeadline(ctx)]);
   const scope = dashboardScope(ctx);
   const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone }).format(new Date());
   const seesSales = can(ctx, "reports.all") || can(ctx, "reports.branch");
@@ -89,10 +92,10 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-5">
-        <MetricStrip metrics={loadMetrics(ctx)} scope={scope.label} />
+        <MetricStrip metrics={loadMetrics(ctx, stock)} scope={scope.label} />
 
         {ctx.role === "staff" ? (
-          <StaffBody ctx={ctx} />
+          <StaffBody ctx={ctx} stock={stock} />
         ) : (
           <>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -119,11 +122,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
                   </EmptyState>
                 </Panel>
               )}
-              <Panel id="inventory-alerts" title="Inventory alerts" className="md:col-span-2 xl:col-span-1">
-                <EmptyState icon={TriangleAlert} title="No stock tracked yet" needs="inventory">
-                  Sizes running low or out of stock will be flagged here.
-                </EmptyState>
-              </Panel>
+              <StockAlerts ctx={ctx} stock={stock} title="Inventory alerts" className="md:col-span-2 xl:col-span-1" />
             </div>
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -161,7 +160,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
 }
 
 /** Cashier / staff: their counter work only. No revenue, team or business-wide figures. */
-function StaffBody({ ctx }: { ctx: WorkspaceContext }) {
+function StaffBody({ ctx, stock }: { ctx: WorkspaceContext; stock: InventoryHeadline | null }) {
   const branch = ctx.currentBranch?.name;
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -173,12 +172,58 @@ function StaffBody({ ctx }: { ctx: WorkspaceContext }) {
           Bills you make{branch ? ` at ${branch}` : ""} will be listed here.
         </EmptyState>
       </Panel>
-      <Panel id="inventory-alerts" title="Stock alerts">
-        <EmptyState icon={PackageSearch} title="No stock tracked yet" needs="inventory">
-          Sizes running low{branch ? ` at ${branch}` : ""} will be flagged here so you can tell customers before they ask.
+      <StockAlerts ctx={ctx} stock={stock} title="Stock alerts" />
+    </div>
+  );
+}
+
+/** Sizes at or below their alert level, within the dashboard's branches. */
+function StockAlerts({ ctx, stock, title, className }: { ctx: WorkspaceContext; stock: InventoryHeadline | null; title: string; className?: string }) {
+  const base = `/w/${ctx.shop.slug}`;
+  const names = new Map(ctx.branches.map((b) => [b.id, b.name]));
+  const many = dashboardScope(ctx).branchIds.length > 1;
+  const href = can(ctx, "inventory.manage") ? `${base}/inventory` : `${base}/products?stock=low`;
+  if (!stock || stock.products === 0) {
+    return (
+      <Panel id="inventory-alerts" title={title} className={className}>
+        <EmptyState icon={PackageSearch} title="No products yet">
+          {can(ctx, "products.manage") ? "Add your first product and its opening stock; sizes running low will be flagged here." : "Sizes running low will be flagged here once products are added."}
         </EmptyState>
       </Panel>
-    </div>
+    );
+  }
+  if (stock.alerts.length === 0) {
+    return (
+      <Panel id="inventory-alerts" title={title} className={className}>
+        <EmptyState icon={CheckCircle2} title="Nothing running low">
+          No size is at or below its alert level{many ? " in any branch" : ""}.
+        </EmptyState>
+      </Panel>
+    );
+  }
+  return (
+    <Panel id="inventory-alerts" title={title} meta={`${stock.low} ${stock.low === 1 ? "size" : "sizes"} low`} action={{ label: "View stock", href }} className={className}>
+      <ul className="-mx-1 divide-y divide-line">
+        {stock.alerts.map((a, i) => (
+          <li key={i}>
+            <Link href={`${base}/products/${a.productId}`} className="flex items-center gap-3 rounded-lg px-1 py-2.5 hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-mint-500">
+              <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-ink">{a.productName}</span>
+                <span className="block truncate text-xs text-muted">
+                  {a.articleNumber}, {a.colour}, size {a.size}
+                  {many ? `, ${names.get(a.branchId) ?? "Branch"}` : ""}
+                </span>
+              </span>
+              <span className="shrink-0 text-right text-sm font-semibold text-ink tabular-nums">
+                {a.quantity} left
+                <span className="block text-[11px] font-normal text-muted">alert at {a.threshold}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

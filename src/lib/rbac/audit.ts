@@ -18,7 +18,15 @@ export type AuditAction =
   | "shop.suspended"
   | "shop.reactivated"
   | "user.suspended"
-  | "user.reactivated";
+  | "user.reactivated"
+  | "product.created"
+  | "product.updated"
+  | "product.status_changed"
+  | "product.duplicated"
+  | "product.deleted"
+  | "catalog.changed"
+  | "stock.transferred"
+  | "stock.imported";
 
 /**
  * Records a change. Auditing must never undo the change it describes, so a
@@ -28,7 +36,7 @@ export async function audit(entry: {
   shopId: Types.ObjectId | null;
   actorId: string;
   action: AuditAction;
-  targetType: "invitation" | "member" | "branch" | "shop" | "user";
+  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "stock";
   targetId: string;
   targetLabel?: string;
   details?: Record<string, unknown>;

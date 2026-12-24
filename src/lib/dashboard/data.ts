@@ -3,6 +3,8 @@ import { listAudit, listBranches, type AuditRow, type BranchRow } from "@/lib/rb
 import { can, type WorkspaceContext } from "@/lib/rbac/context";
 import { roleSeesAllBranches, type Role } from "@/lib/rbac/permissions";
 import { listInvitations, listMembers } from "@/lib/rbac/team";
+import { inventoryHeadline } from "@/lib/inventory/stock";
+import { Types } from "mongoose";
 import { Shop } from "@/models/Shop";
 
 /**
@@ -11,9 +13,9 @@ import { Shop } from "@/models/Shop";
  * for managers and staff, to their branches. What a role may not see is
  * never loaded, not just hidden.
  *
- * Sales, stock and billing figures do not exist yet (those modules come in
- * later phases). Their metrics are returned with `value: null` and rendered
- * as "not available yet"; nothing is estimated or invented.
+ * Stock figures come from the inventory module. Sales and billing figures do
+ * not exist yet (later phases): their metrics are returned with
+ * `value: null` and rendered as "not available yet"; nothing is estimated.
  */
 
 export type MetricSource = "billing" | "inventory";
@@ -59,9 +61,19 @@ const METRICS: Record<Role, Omit<Metric, "value">[]> = {
   ],
 };
 
-/** The headline figures for this role. Values stay null until billing and inventory exist. */
-export function loadMetrics(ctx: WorkspaceContext): Metric[] {
-  return METRICS[ctx.role].map((m) => ({ ...m, value: null }));
+export type InventoryHeadline = Awaited<ReturnType<typeof inventoryHeadline>>;
+
+/** Products, pairs and low-stock sizes within the dashboard's scope. */
+export async function loadInventoryHeadline(ctx: WorkspaceContext): Promise<InventoryHeadline | null> {
+  if (!can(ctx, "inventory.view")) return null;
+  const ids = dashboardScope(ctx).branchIds.map((id) => new Types.ObjectId(id));
+  return inventoryHeadline(ctx, ids);
+}
+
+/** The headline figures for this role. Billing figures stay null until billing exists. */
+export function loadMetrics(ctx: WorkspaceContext, stock: InventoryHeadline | null): Metric[] {
+  const values: Record<string, number | undefined> = stock ? { products: stock.products, stock: stock.pairs, "low-stock": stock.low } : {};
+  return METRICS[ctx.role].map((m) => ({ ...m, value: values[m.key] ?? null }));
 }
 
 /** The shop's time zone, for dates on the dashboard. */
@@ -159,8 +171,9 @@ export function quickActionsFor(ctx: WorkspaceContext): QuickAction[] {
   const actions: QuickAction[] = [];
   if (can(ctx, "billing.operate")) actions.push({ key: "bill", label: "New bill", href: null, icon: "bill" });
   if (can(ctx, "returns.operate")) actions.push({ key: "return", label: "Process a return", href: null, icon: "return" });
-  if (can(ctx, "inventory.manage")) actions.push({ key: "product", label: "Add a product", href: null, icon: "product" });
-  else if (can(ctx, "inventory.view")) actions.push({ key: "stock", label: "Check stock", href: null, icon: "stock" });
+  if (can(ctx, "products.manage")) actions.push({ key: "product", label: "Add a product", href: `${base}/products/new`, icon: "product" });
+  else if (can(ctx, "inventory.manage")) actions.push({ key: "stock", label: "Update stock", href: `${base}/inventory`, icon: "stock" });
+  else if (can(ctx, "inventory.view")) actions.push({ key: "stock", label: "Check stock", href: `${base}/products`, icon: "stock" });
   if (can(ctx, "invitations.manage")) actions.push({ key: "invite", label: "Invite a team member", href: `${base}/team`, icon: "invite" });
   if (can(ctx, "branches.manage")) actions.push({ key: "branch", label: "Add a branch", href: `${base}/branches`, icon: "branch" });
   else if (can(ctx, "members.view")) actions.push({ key: "team", label: "View your team", href: `${base}/team`, icon: "team" });

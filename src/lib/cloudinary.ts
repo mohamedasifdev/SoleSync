@@ -48,6 +48,33 @@ export function uploadShopLogo(bytes: Buffer, ownerId: string): Promise<UploadAp
   });
 }
 
+/**
+ * Uploads a validated product image into the shop's own folder. Large photos
+ * are scaled down to 1600 px on upload; delivery URLs add format and
+ * quality optimisation (see productImageUrl).
+ */
+export function uploadProductImage(bytes: Buffer, shopId: string): Promise<UploadApiResponse> {
+  const c = client();
+  return new Promise((resolve, reject) => {
+    const stream = c.uploader.upload_stream(
+      {
+        folder: `${FOLDER}/shops/${shopId}/products`,
+        resource_type: "image",
+        allowed_formats: ["png", "jpg", "jpeg", "webp"],
+        transformation: [{ width: 1600, height: 1600, crop: "limit" }],
+        overwrite: false,
+        unique_filename: true,
+        timeout: 60_000,
+      },
+      (error, result) => (error || !result ? reject(error ?? new Error("Upload failed")) : resolve(result)),
+    );
+    stream.end(bytes);
+  });
+}
+
+/** The folder every product image of this shop must live in. */
+export const productImageFolder = (shopId: string) => `${FOLDER}/shops/${shopId}/products/`;
+
 export async function deleteAsset(publicId: string) {
   if (!cloudinaryConfigured()) return;
   await client().uploader.destroy(publicId, { resource_type: "image", invalidate: true });

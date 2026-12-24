@@ -38,6 +38,22 @@ export function describeActivity(a: AuditRow) {
       return "suspended the shop (SoleSync admin)";
     case "shop.reactivated":
       return "reactivated the shop (SoleSync admin)";
+    case "product.created":
+      return `added product ${t}`;
+    case "product.updated":
+      return a.details?.prices ? `changed prices of ${t}` : `updated product ${t}`;
+    case "product.status_changed":
+      return a.details?.to === "archived" ? `archived ${t}` : a.details?.from === "archived" ? `restored ${t}` : `marked ${t} as ${String(a.details?.to ?? "")}`;
+    case "product.duplicated":
+      return `duplicated a product as ${t}`;
+    case "product.deleted":
+      return `deleted product ${t}`;
+    case "catalog.changed":
+      return `${String(a.details?.change ?? "changed")} ${String(a.details?.kind ?? "")} ${t}`.replace(/\s+/g, " ").trim();
+    case "stock.transferred":
+      return `transferred ${String(a.details?.pairs ?? "")} pairs (${t})`;
+    case "stock.imported":
+      return `imported ${String(a.details?.products ?? 0)} products from ${t}`;
     default:
       return a.action;
   }

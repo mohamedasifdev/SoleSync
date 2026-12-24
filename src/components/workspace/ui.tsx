@@ -4,6 +4,7 @@ import { AlertCircle, Check, CheckCircle2, ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import type { ActionResult } from "@/app/actions/workspace";
 import { cn } from "@/lib/cn";
+import { inputClass } from "./styles";
 import { ROLE_LABELS, type Role } from "@/lib/rbac/permissions";
 
 /** Runs a server action, tracks pending state and keeps its result for display. */
@@ -81,14 +82,7 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS_TONE }) {
   );
 }
 
-export const smallButton =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50";
-export const primarySmall = cn(smallButton, "bg-forest-900 text-white hover:bg-forest-700");
-export const secondarySmall = cn(smallButton, "bg-white text-forest-900 ring-1 ring-line hover:bg-mint-50");
-export const dangerSmall = cn(smallButton, "text-critical hover:bg-critical-soft");
-
-export const inputClass =
-  "block h-11 w-full rounded-xl bg-white px-3.5 text-sm text-ink ring-1 ring-line placeholder:text-muted/70 focus:ring-2 focus:ring-mint-500 focus:outline-none aria-invalid:ring-critical";
+export { dangerSmall, inputClass, primarySmall, secondarySmall, smallButton } from "./styles";
 
 export function FieldShell({ label, error, hint, children, className }: { label: string; error?: string; hint?: string; children: (id: string, describedBy?: string) => ReactNode; className?: string }) {
   const id = useId();
