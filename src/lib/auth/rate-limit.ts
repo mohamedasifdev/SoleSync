@@ -15,6 +15,9 @@ export const RULES = {
   "verify-email": { ip: { limit: 20, windowMs: 15 * 60_000 } },
   "link-account": { ip: { limit: 10, windowMs: 15 * 60_000 } },
   "logo-upload": { ip: { limit: 20, windowMs: 60 * 60_000 } },
+  // Per IP, and per invited email (the "email" key) so one address cannot be flooded.
+  invite: { ip: { limit: 30, windowMs: 60 * 60_000 }, email: { limit: 5, windowMs: 60 * 60_000 } },
+  "accept-invite": { ip: { limit: 20, windowMs: 15 * 60_000 } },
 } satisfies Record<string, { ip: Rule; email?: Rule }>;
 
 export type RateLimitAction = keyof typeof RULES;
@@ -33,7 +36,7 @@ async function hit(key: string, rule: Rule): Promise<RateLimitResult> {
   const doc = await RateLimit.findOneAndUpdate(
     { key },
     { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(now + rule.windowMs) } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
   if (doc.count > rule.limit) {
     return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((doc.expiresAt.getTime() - now) / 1000)) };

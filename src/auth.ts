@@ -15,6 +15,10 @@ class InvalidCredentials extends CredentialsSignin {
 class EmailNotVerified extends CredentialsSignin {
   code = "email_not_verified";
 }
+/** Only raised after the password was verified. */
+class AccountSuspended extends CredentialsSignin {
+  code = "account_suspended";
+}
 
 const DAY = 24 * 60 * 60;
 /** "Remember me" keeps a session for 30 days; otherwise it ends after 12 hours. */
@@ -49,6 +53,7 @@ const config = {
         const valid = await verifyPassword(password, user?.passwordHash);
         if (!user || !valid) throw new InvalidCredentials();
         if (!user.emailVerified) throw new EmailNotVerified();
+        if (user.status === "suspended") throw new AccountSuspended();
 
         await User.updateOne({ _id: user._id }, { lastLoginAt: new Date() });
         return {
@@ -85,7 +90,7 @@ const config = {
           account.provider === "google"
             ? await User.findOne({ googleId: account.providerAccountId })
             : await User.findById(user.id);
-        if (!record) return null;
+        if (!record || record.status === "suspended") return null;
 
         const remember = account.provider === "google" ? true : Boolean((user as { remember?: boolean }).remember);
         token.uid = record._id.toString();
@@ -105,8 +110,8 @@ const config = {
       // not been revoked (logout everywhere, password reset).
       if (!token.checkedAt || now - token.checkedAt >= RECHECK_SECONDS) {
         await connectDB();
-        const record = await User.findById(token.uid).select("sessionVersion onboardingCompleted name image").lean();
-        if (!record || record.sessionVersion !== token.sv) return null;
+        const record = await User.findById(token.uid).select("sessionVersion onboardingCompleted name image status").lean();
+        if (!record || record.sessionVersion !== token.sv || record.status === "suspended") return null;
         token.onboarded = record.onboardingCompleted;
         token.name = record.name;
         token.picture = record.image ?? null;

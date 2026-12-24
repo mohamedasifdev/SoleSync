@@ -26,6 +26,7 @@ export async function resolveGoogleSignIn(identity: GoogleIdentity): Promise<tru
   const email = identity.email.trim().toLowerCase();
 
   const linked = await User.findOne({ googleId: identity.googleId });
+  if (linked?.status === "suspended") return "/auth/error?error=AccountSuspended";
   if (linked) {
     await User.updateOne({ _id: linked._id }, { lastLoginAt: new Date() });
     return true;
@@ -44,6 +45,7 @@ export async function resolveGoogleSignIn(identity: GoogleIdentity): Promise<tru
     return true;
   }
 
+  if (existing.status === "suspended") return "/auth/error?error=AccountSuspended";
   if (existing.googleId && existing.googleId !== identity.googleId) {
     return "/auth/error?error=AccountConflict";
   }

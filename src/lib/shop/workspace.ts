@@ -3,7 +3,7 @@ import mongoose, { type ClientSession, type Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Branch } from "@/models/Branch";
 import { OnboardingDraft } from "@/models/OnboardingDraft";
-import { Shop, type ShopDoc } from "@/models/Shop";
+import { Shop } from "@/models/Shop";
 import { ShopMembership } from "@/models/ShopMembership";
 import { User } from "@/models/User";
 import { newShopCode, slugify, slugSuffix } from "./slug";
@@ -175,69 +175,50 @@ async function upsertIgnoringDuplicates(session: ClientSession | undefined, op: 
 }
 
 // ---------------------------------------------------------------------------
-// Access: every read is scoped to the signed-in user's own membership.
+// Access: every read is scoped to the signed-in user's own memberships.
+// Per-workspace authorization lives in src/lib/rbac/context.ts.
 // ---------------------------------------------------------------------------
 
-export type WorkspaceView = {
-  shop: {
-    id: string;
-    shopCode: string;
-    slug: string;
-    business: NonNullable<ShopDoc["business"]>;
-    address: NonNullable<ShopDoc["address"]>;
-    branding: { displayName: string; accentColor: string; logoUrl: string | null };
-    preferences: NonNullable<ShopDoc["preferences"]>;
-    createdAt: string;
-  };
-  role: string;
-  mainBranch: { name: string; code: string } | null;
+export type WorkspaceSummary = {
+  slug: string;
+  displayName: string;
+  accentColor: string;
+  logoUrl: string | null;
+  role: "owner" | "manager" | "staff";
 };
 
-/** The completed shop the user belongs to, if any (one per user in this phase). */
-export async function findUserWorkspace(userId: string) {
+/** Every workspace the user can open: active membership, completed and active shop. */
+export async function listUserWorkspaces(userId: string): Promise<WorkspaceSummary[]> {
   await connectDB();
-  const memberships = await ShopMembership.find({ userId, status: "active" }).select("shopId").lean();
-  if (memberships.length === 0) return null;
-  const shop = await Shop.findOne({
+  const memberships = await ShopMembership.find({ userId, status: "active" }).select("shopId role").lean();
+  if (memberships.length === 0) return [];
+  const shops = await Shop.find({
     _id: { $in: memberships.map((m) => m.shopId) },
     onboardingStatus: "completed",
+    status: { $ne: "suspended" },
   })
-    .select("slug")
+    .select("slug branding")
+    .sort({ createdAt: 1 })
     .lean();
-  return shop ? { slug: shop.slug } : null;
+  const roleOf = new Map(memberships.map((m) => [String(m.shopId), m.role]));
+  return shops.map((shop) => ({
+    slug: shop.slug,
+    displayName: shop.branding?.displayName ?? shop.slug,
+    accentColor: shop.branding?.accentColor ?? "",
+    logoUrl: shop.branding?.logo?.url ?? null,
+    role: roleOf.get(String(shop._id)) as WorkspaceSummary["role"],
+  }));
 }
 
-/**
- * Loads a workspace by slug only if the user is an active member of it.
- * Returns null otherwise, so another shop's slug is indistinguishable from
- * a slug that does not exist.
- */
-export async function getWorkspaceForUser(userId: string, slug: string): Promise<WorkspaceView | null> {
-  await connectDB();
-  const shop = await Shop.findOne({ slug: slug.toLowerCase(), onboardingStatus: "completed" }).lean();
-  if (!shop) return null;
-  const membership = await ShopMembership.findOne({ shopId: shop._id, userId, status: "active" }).lean();
-  if (!membership) return null;
-  const branch = await Branch.findOne({ shopId: shop._id, isMain: true }).select("name code").lean();
-  // A completed shop always has these (the schema requires them); guard anyway.
-  if (!shop.business || !shop.address || !shop.branding || !shop.preferences) return null;
+/** The first workspace the user can open, if any. */
+export async function findUserWorkspace(userId: string) {
+  const [first] = await listUserWorkspaces(userId);
+  return first ? { slug: first.slug } : null;
+}
 
-  return {
-    shop: {
-      id: shop._id.toString(),
-      shopCode: shop.shopCode,
-      slug: shop.slug,
-      business: shop.business,
-      address: shop.address,
-      branding: {
-        displayName: shop.branding.displayName,
-        accentColor: shop.branding.accentColor ?? "",
-        logoUrl: shop.branding.logo?.url ?? null,
-      },
-      preferences: shop.preferences,
-      createdAt: shop.createdAt.toISOString(),
-    },
-    role: membership.role,
-    mainBranch: branch ? { name: branch.name, code: branch.code } : null,
-  };
+/** The shop this user created (one per owner), whatever its status. */
+export async function findOwnedWorkspace(userId: string) {
+  await connectDB();
+  const shop = await Shop.findOne({ ownerId: userId, onboardingStatus: "completed" }).select("slug").lean();
+  return shop ? { slug: shop.slug } : null;
 }

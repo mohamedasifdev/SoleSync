@@ -1,0 +1,74 @@
+/**
+ * Shop roles and permissions: the single source of truth. Pure data, safe
+ * to import on the client for display, but every decision is enforced on
+ * the server (src/lib/rbac/context.ts). Hiding a button is never the check.
+ *
+ * Platform roles (super admin) live on the User and are deliberately not
+ * part of this table: a super admin gets no access to a shop's data unless
+ * they are also a member of it.
+ */
+
+export const ROLES = ["owner", "manager", "staff"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** Roles that can be given through an invitation. Owners are promoted, never invited. */
+export const INVITABLE_ROLES = ["manager", "staff"] as const satisfies readonly Role[];
+export type InvitableRole = (typeof INVITABLE_ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  owner: "Shop owner",
+  manager: "Branch manager",
+  staff: "Cashier / Staff",
+};
+
+export const ROLE_SUMMARY: Record<Role, string> = {
+  owner: "Full access: branches, team, roles and business settings.",
+  manager: "Runs assigned branches: operations, stock and branch reports.",
+  staff: "Billing and returns at assigned branches, with limited stock view.",
+};
+
+export const PERMISSIONS = {
+  "workspace.view": "Open the workspace",
+  "settings.view": "View business details and settings",
+  "settings.manage": "Change business settings",
+  "branches.view": "View branches",
+  "branches.manage": "Create, edit and deactivate branches",
+  "members.view": "View team members",
+  "members.manage": "Change roles, branches and member status",
+  "invitations.manage": "Invite, resend and revoke invitations",
+  "audit.view": "View the activity log",
+  "reports.all": "View business-wide and financial reports",
+  "reports.branch": "View reports for assigned branches",
+  "inventory.manage": "Manage stock at assigned branches",
+  "inventory.view": "View stock levels (limited)",
+  "billing.operate": "Create bills",
+  "returns.operate": "Process returns",
+} as const;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+const ALL = Object.keys(PERMISSIONS) as Permission[];
+
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  owner: ALL,
+  manager: [
+    "workspace.view",
+    "branches.view",
+    "members.view",
+    "reports.branch",
+    "inventory.manage",
+    "inventory.view",
+    "billing.operate",
+    "returns.operate",
+  ],
+  staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate"],
+};
+
+export function hasPermission(role: Role, permission: Permission) {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+/** Owners work across every branch; other roles only where assigned. */
+export const roleSeesAllBranches = (role: Role) => role === "owner";
+
+export const isRole = (value: unknown): value is Role => typeof value === "string" && (ROLES as readonly string[]).includes(value);

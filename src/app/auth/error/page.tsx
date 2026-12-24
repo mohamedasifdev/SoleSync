@@ -26,6 +26,7 @@ const MESSAGES: Record<string, { title: string; body: string }> = {
     body: "Your Google account's email address is not verified, so we cannot use it to sign you in. Verify it with Google, or sign up with email.",
   },
   GoogleNotConfigured: { title: "Google sign-in unavailable", body: "Google sign-in is not configured on this server yet. Use email and password instead." },
+  AccountSuspended: { title: "Account suspended", body: "This account has been suspended and cannot sign in. Contact SoleSync support for help." },
   Default: { title: "Something went wrong", body: "We could not sign you in. Please try again." },
 };
 

@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
+    // forbidden() / forbidden.tsx for 403 access-denied pages.
+    authInterrupts: true,
     // Logo uploads go through a server action; logos are capped at 2 MB, the
     // form adds a little overhead on top.
     serverActions: { bodySizeLimit: "3mb" },

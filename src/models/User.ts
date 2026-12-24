@@ -20,6 +20,14 @@ const userSchema = new Schema(
      */
     sessionVersion: { type: Number, default: 0 },
     lastLoginAt: { type: Date, default: null },
+    /**
+     * Platform-level role, separate from shop roles (ShopMembership). Only
+     * "super_admin" grants platform management. Granted from the command
+     * line (npm run platform:role), never from the app.
+     */
+    platformRole: { type: String, enum: ["user", "super_admin"], default: "user" },
+    /** Platform account status. Suspended accounts cannot sign in. */
+    status: { type: String, enum: ["active", "suspended"], default: "active" },
   },
   { timestamps: true },
 );

@@ -47,6 +47,8 @@ const shopSchema = new Schema(
       upiId: { type: String, default: "" },
       branchMode: { type: String, enum: ["single", "multi"], default: "single" },
     },
+    /** Set by a super admin. Members of a suspended shop cannot open it. */
+    status: { type: String, enum: ["active", "suspended"], default: "active" },
     /** "in_progress" only while the creation steps run; a retry finishes it. */
     onboardingStatus: { type: String, enum: ["in_progress", "completed"], default: "in_progress" },
   },

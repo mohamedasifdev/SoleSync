@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/auth/AppHeader";
@@ -6,7 +7,9 @@ import { Wizard } from "@/components/onboarding/Wizard";
 import { Container } from "@/components/ui/Container";
 import { requireUser } from "@/lib/auth/session";
 import { loadDraft } from "@/lib/shop/draft";
-import { findUserWorkspace } from "@/lib/shop/workspace";
+import { pendingInvitationsFor } from "@/lib/rbac/team";
+import { ROLE_LABELS } from "@/lib/rbac/permissions";
+import { findOwnedWorkspace, listUserWorkspaces } from "@/lib/shop/workspace";
 
 export const metadata: Metadata = { title: "Set up your shop", robots: { index: false } };
 
@@ -27,12 +30,33 @@ export default function OnboardingPage() {
 
 async function OnboardingContent() {
   const user = await requireUser("/onboarding");
-  // Members already have a workspace: never register them twice.
-  const workspace = await findUserWorkspace(user.id);
-  if (workspace) redirect(`/w/${workspace.slug}`);
+  // Owners already have their shop: never register them twice.
+  const owned = await findOwnedWorkspace(user.id);
+  if (owned) redirect(`/w/${owned.slug}`);
 
-  const draft = await loadDraft(user.id);
-  return <Wizard user={{ name: user.name, email: user.email }} draft={draft} />;
+  const [draft, workspaces, invitations] = await Promise.all([loadDraft(user.id), listUserWorkspaces(user.id), pendingInvitationsFor(user.email)]);
+  return (
+    <>
+      {(workspaces.length > 0 || invitations.length > 0) && (
+        <div className="mb-8 rounded-2xl bg-white/80 p-4 text-sm ring-1 ring-line sm:p-5">
+          {invitations.map((i) => (
+            <p key={i.shopName} className="text-ink">
+              You have been invited to join <strong>{i.shopName}</strong> as {ROLE_LABELS[i.role]}. Open the link in your invitation email to accept, no shop setup needed.
+            </p>
+          ))}
+          {workspaces.length > 0 && (
+            <p className="text-ink-soft">
+              Setting up your own shop is optional.{" "}
+              <Link href="/workspace" className="font-semibold text-forest-800 underline">
+                Back to your workspace
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
+      <Wizard user={{ name: user.name, email: user.email }} draft={draft} />
+    </>
+  );
 }
 
 function WizardSkeleton() {

@@ -4,6 +4,16 @@ export function homeFor(onboarded: boolean) {
 }
 
 /**
+ * Where to go after signing in. A safe callbackUrl is honoured once the user
+ * has a workspace; invitation links are honoured always, since accepting an
+ * invitation is how an employee gets their first workspace.
+ */
+export function destinationAfterSignIn(onboarded: boolean, callbackUrl: string | null) {
+  if (callbackUrl && (onboarded || /^\/invite(\?|$)/.test(callbackUrl))) return callbackUrl;
+  return homeFor(onboarded);
+}
+
+/**
  * Accepts only same-site relative paths, so a crafted ?callbackUrl= cannot
  * send users to another site after login (open redirect).
  */

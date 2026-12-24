@@ -13,7 +13,7 @@ import {
 } from "@/lib/email";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { rateLimit, resetRateLimit, retryMessage } from "@/lib/auth/rate-limit";
-import { homeFor, safeCallbackUrl } from "@/lib/auth/redirects";
+import { destinationAfterSignIn, homeFor, safeCallbackUrl } from "@/lib/auth/redirects";
 import { consumeToken, findToken, issueToken } from "@/lib/auth/tokens";
 import {
   emailOnlySchema,
@@ -128,10 +128,10 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
     await signIn("credentials", { email, password, remember: String(remember), redirect: false });
     await resetRateLimit("login", email);
 
-    // Route by onboarding status; a safe callbackUrl only once onboarding is done.
+    // Route by onboarding status; a safe callbackUrl once onboarded (invitation links always).
     const user = await User.findOne({ email }).select("onboardingCompleted").lean();
     const onboarded = Boolean(user?.onboardingCompleted);
-    destination = onboarded && callbackUrl ? callbackUrl : homeFor(onboarded);
+    destination = destinationAfterSignIn(onboarded, callbackUrl);
   } catch (error) {
     if (error instanceof AuthError) {
       if (error.type === "CredentialsSignin" && (error as AuthError & { code?: string }).code === "email_not_verified") {
@@ -141,6 +141,9 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
           needsVerification: true,
           values,
         };
+      }
+      if (error.type === "CredentialsSignin" && (error as AuthError & { code?: string }).code === "account_suspended") {
+        return { status: "error", message: "This account has been suspended. Contact SoleSync support for help.", values };
       }
       if (error.type === "CredentialsSignin") {
         return {
@@ -288,7 +291,7 @@ export async function resetPasswordAction(_prev: FormState, formData: FormData):
     const user = await User.findOneAndUpdate(
       { _id: token.userId },
       { $set: { passwordHash }, $inc: { sessionVersion: 1 } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!user) return { status: "error", message: "This reset link is no longer valid." };
     if (!user.emailVerified) await User.updateOne({ _id: user._id }, { emailVerified: new Date() });

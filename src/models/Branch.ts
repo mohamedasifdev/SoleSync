@@ -7,6 +7,9 @@ const branchSchema = new Schema(
     name: { type: String, required: true },
     code: { type: String, required: true },
     isMain: { type: Boolean, default: false },
+    /** Inactive branches are hidden from managers and staff. The main branch is always active. */
+    status: { type: String, enum: ["active", "inactive"], default: "active" },
+    phone: { type: String, default: "" },
     address: {
       street: String,
       city: String,

@@ -35,7 +35,14 @@ async function send(message: Message) {
     html: message.html,
     text: message.text,
   });
-  if (error) throw new Error(`Email delivery failed: ${error.name}`);
+  if (error) {
+    // Development only: keep flows testable when Resend refuses a recipient
+    // (in test mode Resend only delivers to the account's own address).
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`\n[email] Delivery failed (${error.name}): printed instead (development only)\n[email] To: ${message.to}\n[email] Subject: ${message.subject}\n${message.text}\n`);
+    }
+    throw new Error(`Email delivery failed: ${error.name}`);
+  }
 }
 
 const escapeHtml = (value: string) =>
@@ -133,3 +140,29 @@ export async function sendPasswordChangedEmail(to: string) {
     text: `The password for your SoleSync account was just changed, and you were signed out on every device.\n\nIf this was not you, reset it now: ${reset}`,
   });
 }
+
+export async function sendInvitationEmail(input: {
+  to: string;
+  shopName: string;
+  inviterName: string;
+  roleLabel: string;
+  branches: string[];
+  token: string;
+  expiresInDays: number;
+}) {
+  const url = `${appUrl()}/invite?token=${encodeURIComponent(input.token)}`;
+  const shop = escapeHtml(input.shopName);
+  const branchText = input.branches.length ? ` at ${input.branches.map(escapeHtml).join(", ")}` : "";
+  const body = [
+    `${escapeHtml(input.inviterName)} invited you to join <strong>${shop}</strong> on SoleSync as <strong>${escapeHtml(input.roleLabel)}</strong>${branchText}.`,
+    `Sign in, or create a SoleSync account, with this email address (${escapeHtml(input.to)}), then accept the invitation. The link works once and expires in ${input.expiresInDays} days.`,
+    "If you were not expecting this, you can ignore this email.",
+  ];
+  await send({
+    to: input.to,
+    subject: `Join ${input.shopName} on SoleSync`,
+    html: layout({ heading: `Join ${shop} on SoleSync`, body, action: { label: "View invitation", url } }),
+    text: `${input.inviterName} invited you to join ${input.shopName} on SoleSync as ${input.roleLabel}${input.branches.length ? ` at ${input.branches.join(", ")}` : ""}.\n\nOpen this link to accept (works once, expires in ${input.expiresInDays} days):\n${url}\n\nSign in or create an account with ${input.to}. If you were not expecting this, ignore this email.`,
+  });
+}
+

@@ -142,3 +142,60 @@ server; uploads go through a server action.
 
 **Not in this phase:** the full dashboard, billing, products, inventory, staff permissions, more than one shop
 per owner, and editing shop details after setup.
+
+## Multi-tenant workspaces & roles (Phase 4)
+
+Every shop is an isolated tenant at `/w/[slug]`. A user can belong to several shops: the shop name at the top left
+switches between them, and `/workspace` lets users with several shops choose one. Inside a shop, the branch picker
+(top right) sets the branch the member is working in.
+
+**Roles** (`src/lib/rbac/permissions.ts` is the single source of truth):
+
+| Permission | Owner | Branch manager | Cashier / Staff |
+| --- | :-: | :-: | :-: |
+| Open the workspace | ✓ | ✓ | ✓ |
+| Branch access | All branches | Assigned only | Assigned only |
+| View business details and settings | ✓ | | |
+| Change business settings | ✓ | | |
+| Create, edit, deactivate branches | ✓ | | |
+| View team | ✓ | Own branches | |
+| Invite, change roles, deactivate members | ✓ | | |
+| Activity log | ✓ | | |
+| Business-wide and financial reports | ✓ | | |
+| Branch reports | ✓ | ✓ | |
+| Manage stock | ✓ | ✓ | |
+| View stock (limited) | ✓ | ✓ | ✓ |
+| Billing and returns | ✓ | ✓ | ✓ |
+
+Reports, stock and billing permissions are defined now and are enforced when those features arrive.
+
+**Super admin** is a platform role on the account, separate from shop roles: it opens `/admin` (shop and account
+directory, suspend or reactivate shops and accounts) and gives no access to any shop's workspace. It can only be
+granted from the command line: `npm run platform:role -- someone@example.com super_admin` (or `user` to remove).
+
+**Enforcement** (`src/lib/rbac/context.ts`): pages, server actions and API routes (`/api/w/[slug]/branches`,
+`/api/w/[slug]/members`) resolve the shop from the URL slug and require the signed-in user's own active membership,
+read from the database on every request. Shop and user ids from the browser are never trusted; every query is
+pinned to the authorized shop, and branch-level data to the member's branches. Non-members get 404 (a shop's
+existence is not revealed), members without the permission get the access-denied page or 403, and requests without
+a session get 401 (API) or a login redirect. Because nothing role-related is stored in the session, role changes,
+branch changes, deactivations and suspensions apply to the member's very next request.
+
+**Employees:** owners invite by email with a role (manager or staff) and branches. Invitations are single-use,
+expire after 7 days, are stored only as a SHA-256 hash, and can be resent (new link, old one stops working) or
+revoked. Accepting requires signing in with the invited, verified email address and is an explicit POST. Owners
+can change roles (including promoting another owner), reassign branches, and deactivate or reactivate members. A
+shop always keeps at least one active owner, and nobody can deactivate themselves.
+
+**Branches:** owners add and edit branches and deactivate or reactivate them. The main branch created during
+onboarding cannot be deactivated. Staff assigned only to a deactivated branch lose access to it.
+
+**Audit log:** invitations, role and branch changes, member status, branch changes and platform suspensions are
+recorded in `AuditLog` and shown to owners on the Team page.
+
+**Database changes (additive, existing data is kept):** `User.platformRole`, `User.status`; `Shop.status`;
+`Branch.status`, `Branch.phone`; `ShopMembership.branchIds`, `ShopMembership.invitedBy`; new collections
+`invitations` and `auditlogs`. Missing fields on older documents read as their defaults (active, user).
+
+**Not in this phase:** per-member custom permissions, a manager inviting staff, editing business settings in the
+app, multiple shops created by one owner, and the billing, stock and report features the permissions describe.

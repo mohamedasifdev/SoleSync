@@ -13,6 +13,7 @@ export type CurrentUser = {
   onboardingCompleted: boolean;
   hasPassword: boolean;
   googleLinked: boolean;
+  platformRole: "user" | "super_admin";
 };
 
 /**
@@ -30,6 +31,8 @@ export async function requireUser(callbackPath?: string): Promise<CurrentUser> {
   await connectDB();
   const user = await User.findById(session.user.id).select("+passwordHash").lean();
   if (!user) redirect(loginUrl);
+  // Suspension takes effect on the next request, not only at the next session re-check.
+  if (user.status === "suspended") redirect("/auth/error?error=AccountSuspended");
 
   return {
     id: user._id.toString(),
@@ -39,5 +42,6 @@ export async function requireUser(callbackPath?: string): Promise<CurrentUser> {
     onboardingCompleted: user.onboardingCompleted,
     hasPassword: Boolean(user.passwordHash),
     googleLinked: Boolean(user.googleId),
+    platformRole: user.platformRole === "super_admin" ? "super_admin" : "user",
   };
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
+import { activeUserId } from "@/lib/rbac/context";
 import { connectDB } from "@/lib/db";
 import { cloudinaryConfigured, deleteAsset, uploadShopLogo } from "@/lib/cloudinary";
 import { rateLimit, retryMessage } from "@/lib/auth/rate-limit";
@@ -15,7 +15,7 @@ import {
   preferencesSchema,
   type FieldErrors,
 } from "@/lib/shop/validation";
-import { createWorkspace, findUserWorkspace } from "@/lib/shop/workspace";
+import { createWorkspace, findOwnedWorkspace } from "@/lib/shop/workspace";
 import { OnboardingDraft } from "@/models/OnboardingDraft";
 
 export type StepResult = { ok: true; nextStep: number; values: Record<string, string> } | { ok: false; fieldErrors?: FieldErrors; message?: string };
@@ -27,14 +27,14 @@ const FAILED = "Something went wrong on our side. Your answers are saved; please
 
 /** Every action re-reads the session itself; nothing trusts a user or shop id from the client. */
 async function currentUserId() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login?callbackUrl=%2Fonboarding");
-  return session.user.id;
+  const id = await activeUserId();
+  if (!id) redirect("/login?callbackUrl=%2Fonboarding");
+  return id;
 }
 
-/** Users who already have a workspace are sent to it instead of registering again. */
+/** Owners who already have their shop are sent to it instead of registering again. */
 async function redirectIfWorkspaceExists(userId: string) {
-  const existing = await findUserWorkspace(userId);
+  const existing = await findOwnedWorkspace(userId);
   if (existing) redirect(`/w/${existing.slug}`);
 }
 

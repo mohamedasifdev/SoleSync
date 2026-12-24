@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "platform:role": "node --env-file=.env.local scripts/platform-role.mjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
