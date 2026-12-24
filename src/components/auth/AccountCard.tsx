@@ -1,5 +1,5 @@
 import { KeyRound, ShieldCheck } from "lucide-react";
-import { logoutEverywhereAction } from "@/app/actions/auth";
+import { LogoutButton } from "@/components/auth/LogoutButton";
 import type { CurrentUser } from "@/lib/auth/session";
 
 /** Account summary and session controls for signed-in pages. */
@@ -34,11 +34,9 @@ export function AccountCard({ user }: { user: CurrentUser }) {
           </dd>
         </div>
       </dl>
-      <form action={logoutEverywhereAction} className="mt-6 border-t border-line pt-4">
-        <button type="submit" className="text-sm font-semibold text-critical hover:underline">
-          Sign out on all devices
-        </button>
-      </form>
+      <LogoutButton everywhere formClassName="mt-6 border-t border-line pt-4" className="text-sm font-semibold text-critical hover:underline">
+        Sign out on all devices
+      </LogoutButton>
     </section>
   );
 }

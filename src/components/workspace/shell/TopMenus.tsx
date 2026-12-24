@@ -2,7 +2,8 @@
 
 import { Bell, LogOut, Settings, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { logoutAction } from "@/app/actions/auth";
+import { LogoutButton } from "@/components/auth/LogoutButton";
+import { InstallMenuItem } from "@/components/pwa/InstallApp";
 import type { Notification } from "@/lib/dashboard/data";
 import { ROLE_LABELS, type Role } from "@/lib/rbac/permissions";
 import { Popover, RoleBadge } from "../ui";
@@ -109,12 +110,11 @@ export function ProfileMenu({
                 Platform admin
               </Link>
             )}
-            <form action={logoutAction}>
-              <button type="submit" className={menuItem}>
-                <LogOut className="size-4 text-forest-800" aria-hidden="true" />
-                Log out
-              </button>
-            </form>
+            <InstallMenuItem className={menuItem} onDone={close} />
+            <LogoutButton className={menuItem}>
+              <LogOut className="size-4 text-forest-800" aria-hidden="true" />
+              Log out
+            </LogoutButton>
           </div>
         </div>
       )}

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { logoutAction } from "@/app/actions/auth";
+import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AuthShell, FormSkeleton, authLinkClass } from "@/components/auth/AuthShell";
 import { FormAlert } from "@/components/auth/fields";
 import { AcceptInvite } from "@/components/workspace/AcceptInvite";
@@ -99,11 +99,9 @@ async function Invite({ searchParams }: Pick<PageProps<"/invite">, "searchParams
           <FormAlert tone="error">
             You are signed in as {user.email}. This invitation is for {invite.email}: log out and sign in with that address.
           </FormAlert>
-          <form action={logoutAction} className="mt-4">
-            <button type="submit" className={buttonClasses({ variant: "secondary", size: "lg" }, "w-full")}>
-              Log out
-            </button>
-          </form>
+          <LogoutButton formClassName="mt-4" className={buttonClasses({ variant: "secondary", size: "lg" }, "w-full")}>
+            Log out
+          </LogoutButton>
         </div>
       </AuthShell>
     );

@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { InstallBanner } from "@/components/pwa/InstallApp";
 import { MobileNav, Sidebar } from "@/components/workspace/shell/Sidebar";
 import { NotificationsMenu, ProfileMenu } from "@/components/workspace/shell/TopMenus";
 import { BranchSwitcher, WorkspaceSwitcher } from "@/components/workspace/Switchers";
@@ -26,6 +27,7 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[s
           <WorkspaceTopBar params={params} />
         </Suspense>
         {children}
+        <InstallBanner />
       </div>
     </div>
   );

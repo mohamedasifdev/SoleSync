@@ -381,16 +381,23 @@ export async function linkAccountAction(_prev: FormState, formData: FormData): P
 // Log out
 // ---------------------------------------------------------------------------
 
-export async function logoutAction() {
-  await signOut({ redirectTo: "/" });
+/*
+ * Logout clears the session cookie and returns where to go next. The browser
+ * then loads that page fresh (LogoutButton), so pages viewed before logout
+ * can't be brought back from the app's in-memory history.
+ */
+export async function logoutAction(): Promise<string> {
+  await signOut({ redirect: false });
+  return "/";
 }
 
 /** Revokes every session for this account, on every device, then signs out here. */
-export async function logoutEverywhereAction() {
+export async function logoutEverywhereAction(): Promise<string> {
   const session = await auth();
   if (session?.user?.id) {
     await connectDB();
     await User.updateOne({ _id: session.user.id }, { $inc: { sessionVersion: 1 } });
   }
-  await signOut({ redirectTo: "/login?signedOut=all" });
+  await signOut({ redirect: false });
+  return "/login?signedOut=all";
 }
