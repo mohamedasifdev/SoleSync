@@ -1,0 +1,208 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640">
+  <!--
+    SoleSync "Runner" – original product render for the landing page.
+    Source for public/images/solesync-runner.webp (re-render after editing).
+  -->
+  <defs>
+    <!-- Upper: white engineered mesh, lit from above -->
+    <linearGradient id="upper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#f1f5f3"/>
+      <stop offset="1" stop-color="#d5dfda"/>
+    </linearGradient>
+    <radialGradient id="upperGlow" cx="0.55" cy="0.25" r="0.6">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="toeShade" cx="0.97" cy="0.85" r="0.35">
+      <stop offset="0" stop-color="#0c3427" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#0c3427" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="toeCap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7faf8"/>
+      <stop offset="1" stop-color="#d9e3de"/>
+    </linearGradient>
+
+    <!-- Midsole: glossy mint foam -->
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3fbf7"/>
+      <stop offset="0.35" stop-color="#b9ecd2"/>
+      <stop offset="0.75" stop-color="#5fcf98"/>
+      <stop offset="1" stop-color="#2fbf7b"/>
+    </linearGradient>
+    <linearGradient id="midSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0c3427" stop-opacity="0.18"/>
+      <stop offset="0.25" stop-color="#0c3427" stop-opacity="0"/>
+      <stop offset="0.8" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0c3427" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="pod" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f9d62"/>
+      <stop offset="1" stop-color="#114533"/>
+    </linearGradient>
+
+    <!-- Forest overlays -->
+    <linearGradient id="forest" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f7353"/>
+      <stop offset="0.5" stop-color="#114533"/>
+      <stop offset="1" stop-color="#072319"/>
+    </linearGradient>
+    <linearGradient id="forestWing" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#0c3427"/>
+      <stop offset="0.6" stop-color="#175a43"/>
+      <stop offset="1" stop-color="#1f7353"/>
+    </linearGradient>
+    <linearGradient id="outsole" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#175a43"/>
+      <stop offset="1" stop-color="#072319"/>
+    </linearGradient>
+    <linearGradient id="lining" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b4a3e"/>
+      <stop offset="1" stop-color="#0f241c"/>
+    </linearGradient>
+    <linearGradient id="lace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cfdad4"/>
+    </linearGradient>
+    <radialGradient id="eyelet" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#e6f4ec"/>
+      <stop offset="0.5" stop-color="#8aa79a"/>
+      <stop offset="1" stop-color="#2b4a3e"/>
+    </radialGradient>
+
+    <!-- Knit texture -->
+    <pattern id="knit" width="10" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-18)">
+      <ellipse cx="2.5" cy="2" rx="2" ry="1.3" fill="#b8c8c0"/>
+      <ellipse cx="7.5" cy="6" rx="2" ry="1.3" fill="#b8c8c0"/>
+    </pattern>
+    <pattern id="perf" width="14" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-12)">
+      <circle cx="4" cy="4" r="1.8" fill="#9fb3a9"/>
+      <circle cx="11" cy="10" r="1.8" fill="#9fb3a9"/>
+    </pattern>
+
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <filter id="soft2" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.05  0 0 0 0 0.2  0 0 0 0 0.15  0 0 0 0.10 0"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+
+    <path id="upperShape" d="M96 392 C82 330 92 250 128 196 C170 176 212 188 252 208 C300 230 352 236 400 222 C420 180 442 150 470 140 C492 134 508 142 514 158 C600 200 720 252 840 290 C930 316 1020 326 1080 352 C1114 368 1132 398 1130 428 L1084 408 C1010 430 910 440 790 436 C650 432 500 424 330 419 C230 416 150 408 96 392 Z"/>
+    <path id="midShape" d="M96 392 C150 408 230 416 330 419 C500 424 650 432 790 436 C910 440 1010 430 1084 408 C1112 400 1132 412 1130 432 C1128 446 1120 454 1112 456 C1100 470 1075 486 1040 498 C970 522 870 538 720 538 L200 532 C160 530 132 520 126 498 C106 470 90 430 96 392 Z"/>
+    <clipPath id="clipUpper"><use href="#upperShape"/></clipPath>
+    <clipPath id="clipMid"><use href="#midShape"/></clipPath>
+  </defs>
+
+  <!-- ============ OUTSOLE ============ -->
+  <path d="M118 498 C116 528 140 550 192 552 L720 558 C880 558 992 538 1062 508 C1098 492 1120 474 1126 456 L1112 456 C1100 470 1075 486 1040 498 C970 522 870 538 720 538 L200 532 C160 530 132 520 126 498 Z" fill="url(#outsole)"/>
+  <!-- tread lugs -->
+  <g fill="#041a12" opacity="0.65">
+    <path d="M230 548 l14 0 l-4 9 l-14 0 Z"/><path d="M300 549 l14 0 l-4 9 l-14 0 Z"/>
+    <path d="M370 550 l14 0 l-4 9 l-14 0 Z"/><path d="M440 551 l14 0 l-4 9 l-14 0 Z"/>
+    <path d="M510 552 l14 0 l-4 9 l-14 0 Z"/><path d="M580 553 l14 0 l-4 9 l-14 0 Z"/>
+    <path d="M650 554 l14 0 l-4 9 l-14 0 Z"/><path d="M720 554 l14 0 l-4 9 l-14 0 Z"/>
+    <path d="M790 552 l14 0 l-4 9 l-14 0 Z"/><path d="M860 548 l14 -1 l-4 9 l-14 1 Z"/>
+    <path d="M930 540 l14 -3 l-3 9 l-14 3 Z"/><path d="M995 528 l13 -4 l-2 9 l-13 4 Z"/>
+  </g>
+
+  <!-- ============ MIDSOLE ============ -->
+  <use href="#midShape" fill="url(#mid)"/>
+  <g clip-path="url(#clipMid)">
+    <use href="#midShape" fill="url(#midSide)"/>
+    <!-- sculpted groove -->
+    <path d="M140 474 C300 482 500 490 700 494 C850 496 962 482 1046 458" fill="none" stroke="#1f9d62" stroke-width="5" opacity="0.55" filter="url(#soft2)"/>
+    <path d="M140 468 C300 476 500 484 700 488 C850 490 962 476 1046 452" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.7"/>
+    <!-- heel cushioning pod -->
+    <path d="M150 446 C190 432 262 434 312 448 C296 476 230 482 168 472 Z" fill="url(#pod)"/>
+    <path d="M168 452 C210 442 262 443 296 452" fill="none" stroke="#5fcf98" stroke-width="2" opacity="0.8"/>
+    <!-- glossy top highlight -->
+    <path d="M100 398 C150 412 230 420 330 423 C500 428 650 436 790 440 C910 444 1010 434 1084 412" fill="none" stroke="#ffffff" stroke-width="6" opacity="0.85" filter="url(#soft2)"/>
+    <!-- lower edge occlusion -->
+    <path d="M126 498 C132 520 160 530 200 532 L720 538 C870 538 970 522 1040 498" fill="none" stroke="#0c3427" stroke-width="10" opacity="0.25" filter="url(#soft)"/>
+    <use href="#midShape" fill="#000" filter="url(#grain)" opacity="0.6"/>
+  </g>
+
+  <!-- ============ UPPER ============ -->
+  <use href="#upperShape" fill="url(#upper)"/>
+  <g clip-path="url(#clipUpper)">
+    <rect x="80" y="120" width="1060" height="330" fill="url(#knit)" opacity="0.45"/>
+    <use href="#upperShape" fill="url(#upperGlow)"/>
+
+    <!-- toe cap with perforations -->
+    <path d="M905 322 C990 330 1070 348 1110 380 C1126 396 1131 414 1130 432 L1084 408 C1040 420 980 432 922 436 C934 400 928 356 905 322 Z" fill="url(#toeCap)"/>
+    <path d="M905 322 C990 330 1070 348 1110 380 C1126 396 1131 414 1130 432 L1084 408 C1040 420 980 432 922 436 C934 400 928 356 905 322 Z" fill="url(#perf)" opacity="0.5"/>
+    <path d="M912 332 C995 342 1065 360 1104 388" fill="none" stroke="#9fb3a9" stroke-width="1.6" stroke-dasharray="5 5"/>
+
+    <!-- side wing (SoleSync panel) -->
+    <path d="M292 420 C372 378 466 326 560 296 C642 270 712 264 776 278 C712 302 650 334 598 366 C528 404 466 424 420 428 Z" fill="url(#forestWing)"/>
+    <path d="M318 414 C410 370 520 314 650 286" fill="none" stroke="#5fcf98" stroke-width="5" stroke-linecap="round"/>
+    <path d="M300 424 C380 382 470 332 562 302 C640 278 708 272 768 284" fill="none" stroke="#c9d6cf" stroke-width="1.4" stroke-dasharray="5 5" opacity="0.7"/>
+
+    <!-- heel counter -->
+    <path d="M96 394 C82 330 92 252 128 196 C152 212 176 234 192 264 C212 304 218 352 232 412 C178 410 128 404 96 394 Z" fill="url(#forest)"/>
+    <path d="M118 240 C140 262 160 300 172 360" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.18" stroke-linecap="round" filter="url(#soft2)"/>
+    <path d="M198 270 C216 310 222 356 236 410" fill="none" stroke="#5fcf98" stroke-width="1.6" stroke-dasharray="5 5" opacity="0.7"/>
+
+    <!-- eyestay -->
+    <path d="M500 166 C598 206 720 252 840 286 C856 292 860 306 852 318 C846 326 836 328 826 324 C706 290 588 244 488 202 Z" fill="url(#forest)"/>
+    <path d="M494 186 C592 226 712 272 832 308" fill="none" stroke="#5fcf98" stroke-width="1.4" stroke-dasharray="4 5" opacity="0.6"/>
+
+    <use href="#upperShape" fill="url(#toeShade)"/>
+    <path d="M516 160 C600 202 720 252 840 290 C930 316 1020 326 1080 352" fill="none" stroke="#ffffff" stroke-width="7" opacity="0.95" filter="url(#soft2)"/>
+    <!-- ambient occlusion where the upper meets the midsole -->
+    <path d="M96 392 C150 408 230 416 330 419 C500 424 650 432 790 436 C910 440 1010 430 1084 408" fill="none" stroke="#0c3427" stroke-width="14" opacity="0.22" filter="url(#soft)"/>
+    <use href="#upperShape" fill="#000" filter="url(#grain)" opacity="0.5"/>
+  </g>
+
+  <!-- collar opening + padded lining -->
+  <path d="M140 202 C176 188 216 196 256 216 C302 238 352 242 400 226 C384 212 344 210 304 202 C252 192 198 184 150 192 Z" fill="url(#lining)"/>
+  <path d="M136 198 C176 182 220 192 260 212 C306 234 354 238 402 222" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- heel pull tab -->
+  <path d="M112 212 C106 186 110 160 124 148 C138 142 152 150 152 164 L150 204 Z" fill="#2fbf7b"/>
+  <path d="M120 200 C118 182 122 166 130 158" fill="none" stroke="#ffffff" stroke-width="3" opacity="0.6" stroke-linecap="round"/>
+
+  <!-- tongue tab with SoleSync mark -->
+  <path d="M440 168 C446 150 462 138 480 136 C498 134 510 144 512 158 L470 176 Z" fill="#114533"/>
+  <path d="M489 144 h-8 a3.5 3.5 0 0 0 0 7 h4 a3.5 3.5 0 0 1 0 7 h-9" fill="none" stroke="#5fcf98" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- eyelets -->
+  <g transform="translate(0 -12)">
+    <ellipse cx="540" cy="208" rx="9" ry="7" fill="url(#eyelet)"/>
+    <ellipse cx="602" cy="234" rx="9" ry="7" fill="url(#eyelet)"/>
+    <ellipse cx="664" cy="260" rx="9" ry="7" fill="url(#eyelet)"/>
+    <ellipse cx="726" cy="285" rx="9" ry="7" fill="url(#eyelet)"/>
+    <ellipse cx="788" cy="308" rx="9" ry="7" fill="url(#eyelet)"/>
+  </g>
+
+  <!-- laces: shadow pass then lace pass -->
+  <g fill="none" stroke-linecap="round" transform="translate(0 -12)">
+    <g stroke="#0c3427" stroke-width="13" opacity="0.22" filter="url(#soft2)" transform="translate(3 5)">
+      <path d="M540 208 C530 190 520 176 508 164"/>
+      <path d="M602 234 C590 214 576 198 560 186"/>
+      <path d="M664 260 C652 240 638 224 620 212"/>
+      <path d="M726 285 C714 266 700 250 682 238"/>
+      <path d="M788 308 C776 290 762 276 744 264"/>
+    </g>
+    <g stroke="url(#lace)" stroke-width="12">
+      <path d="M540 208 C530 190 520 176 508 164"/>
+      <path d="M602 234 C590 214 576 198 560 186"/>
+      <path d="M664 260 C652 240 638 224 620 212"/>
+      <path d="M726 285 C714 266 700 250 682 238"/>
+      <path d="M788 308 C776 290 762 276 744 264"/>
+    </g>
+    <g stroke="#ffffff" stroke-width="3" opacity="0.9">
+      <path d="M536 202 C528 188 520 178 512 168"/>
+      <path d="M597 227 C588 212 576 200 564 190"/>
+      <path d="M659 253 C650 238 638 226 624 216"/>
+      <path d="M721 278 C712 264 700 252 686 242"/>
+      <path d="M783 301 C774 288 762 278 748 268"/>
+    </g>
+  </g>
+
+</svg>

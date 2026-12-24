@@ -1,26 +1,179 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * SoleSync design tokens
+ * Derived from the reference: soft mint canvas, deep forest primary,
+ * a single bright mint accent, white rounded cards with green-tinted shadows.
+ */
+@theme {
+  /* Brand – forest (primary, dark surfaces, primary buttons) */
+  --color-forest-950: #072319;
+  --color-forest-900: #0c3427;
+  --color-forest-800: #114533;
+  --color-forest-700: #175a43;
+  --color-forest-600: #1f7353;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* Brand – mint (accent, highlights, canvas) */
+  --color-mint-50: #f3faf6;
+  --color-mint-100: #e6f4ec;
+  --color-mint-200: #cdeadb;
+  --color-mint-300: #a6dcc0;
+  --color-mint-400: #5fcf98;
+  --color-mint-500: #2fbf7b;
+  --color-mint-600: #1f9d62;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Data viz – single series hue (validated vs white with the warning status) */
+  --color-chart: #1a8a5c;
+  --color-chart-soft: #d5efe2;
+
+  /* Neutrals */
+  --color-ink: #0f1f18;
+  --color-ink-soft: #3d4f47;
+  --color-muted: #66776f;
+  --color-line: #dcebe3;
+  --color-surface: #ffffff;
+  --color-canvas: #e7f2ec;
+  --color-canvas-deep: #d9ece2;
+
+  /* Status – reserved, always shipped with an icon + label */
+  --color-warning: #b7791f;
+  --color-warning-soft: #fdf3e1;
+  --color-critical: #c2412d;
+  --color-critical-soft: #fbe9e5;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1.5rem; /* = rounded-3xl */
+
+  /* Motion: one easing curve for the whole site (mass + spring feel) */
+  --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-timing-function: var(--ease-fluid);
+  --default-transition-duration: 300ms;
+
+  --shadow-card: 0 1px 2px rgb(12 52 39 / 0.04), 0 8px 24px -8px rgb(12 52 39 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(12 52 39 / 0.05), 0 24px 48px -16px rgb(12 52 39 / 0.22);
+
+  /* Product showcase motion */
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-shadow: float-shadow 6s ease-in-out infinite;
+  --animate-spin-slow: spin 24s linear infinite;
+  --animate-sweep: sweep 7s ease-in-out infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(-2deg);
+    }
+    50% {
+      transform: translateY(-14px) rotate(1.5deg);
+    }
+  }
+  @keyframes float-shadow {
+    0%,
+    100% {
+      transform: scaleX(1);
+      opacity: 0.45;
+    }
+    50% {
+      transform: scaleX(0.82);
+      opacity: 0.28;
+    }
+  }
+  @keyframes sweep {
+    0%,
+    55% {
+      transform: translateX(-120%) skewX(-18deg);
+    }
+    100% {
+      transform: translateX(320%) skewX(-18deg);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+
+  body {
+    /* Soft mint light washes at the top of the page, echoing the reference backdrop */
+    background:
+      radial-gradient(60rem 36rem at 88% -8%, rgb(95 207 152 / 0.26), transparent 65%),
+      radial-gradient(48rem 32rem at -12% 18%, rgb(166 220 192 / 0.45), transparent 60%),
+      var(--color-canvas);
+    background-repeat: no-repeat;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-mint-500);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--color-mint-300);
+    color: var(--color-forest-950);
+  }
+}
+
+@utility card {
+  background-color: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* Subtle dot grid, as seen behind the product shot in the reference */
+@utility dot-grid {
+  background-image: radial-gradient(rgb(12 52 39 / 0.14) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+/*
+ * Hero intro (GSAP). Elements marked [data-intro] start hidden only when
+ * JavaScript is running (the .js class is set in <head> before paint).
+ * If the animation never runs, the fallback reveals them after 3s.
+ */
+.js [data-intro] {
+  opacity: 0;
+  animation: intro-fallback 0s linear 3s forwards;
+}
+
+@keyframes intro-fallback {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-intro] {
+    opacity: 1;
+    animation: none;
+  }
 }

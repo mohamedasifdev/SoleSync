@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SoleSync
 
-## Getting Started
+**AI-Powered Smart Footwear Retail Intelligence Platform**. _Every Step. Perfectly Synced._
 
-First, run the development server:
+Phase 1: marketing landing page.
+
+## Stack
+
+Next.js 16 (App Router, Cache Components), TypeScript, Tailwind CSS v4, Lucide React, Framer Motion (UI motion), GSAP with ScrollTrigger (hero intro and the scroll-driven tagline).
+
+## Scripts
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev     # http://localhost:3000
+npm run build
+npm start
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Structure
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+src/
+  app/                    layout, landing page, globals.css (design tokens), icon.svg,
+                          opengraph-image.png (+ .alt.txt), privacy/terms placeholders
+  components/
+    layout/               Navbar (active section indicator), Footer, HalftoneWordmark (canvas), LegalPlaceholder
+    sections/             Hero, HeroIntro (GSAP), DashboardPreview, Features, TaglineReveal (GSAP ScrollTrigger),
+                          HowItWorks, AIIntelligence, SoleScan, CallToAction
+    showcase/             ShoeShowcase (product spotlight: tilt, float, light sweep)
+    dashboard/            RevenueChart, SizeInventoryChart (SVG, no chart library)
+    illustrations/        SoleScanDevice (original SVG artwork)
+    ui/                   Button, Container, SectionHeading, Logo, Reveal, Toast, AuthButton, DemoBadge, HeroBackdrop
+  hooks/                  useElementWidth
+  lib/                    site.ts (nav, brand copy, beta offer), demo-data.ts, format.ts, halftone.ts, cn.ts
+design/                   solesync-runner.svg: source artwork for the earlier shoe render
+public/images/            solesync-shoe.png: hero product image (transparent PNG; next/image serves AVIF/WebP)
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Notes
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Theme:** colours, radii, shadows and the `--ease-fluid` curve are Tailwind `@theme` tokens in `src/app/globals.css`.
+  Spacing and type use the Tailwind scale; arbitrary sizes are avoided.
+- **Motion:** the hero intro pre-hides `[data-intro]` elements only when JavaScript runs (a `.js` class set in the head),
+  with a CSS fallback that reveals them after 3s. All motion respects `prefers-reduced-motion`.
+- **Demo data:** the dashboard preview reads `src/lib/demo-data.ts` and is labelled "Demo data" in the UI.
+- **Offer:** the CTA copy ("Join early access", "Free during the beta. No card needed.") lives in `site.offer`.
+- **Auth placeholders:** Login, Get Started and Join early access show a toast (`src/components/ui/AuthButton.tsx`) until the auth phase.
+- **Assets:** the shoe image was supplied by the SoleSync team; the SoleScan artwork is original. No stock or third-party product imagery is used.
+- **Before launch:** replace the placeholder contact email in `src/lib/site.ts`, and set `metadataBase` in
+  `src/app/layout.tsx` to the real domain so Open Graph URLs resolve absolutely.
