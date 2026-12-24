@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,6 +14,8 @@ export function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const active = useActiveSection(navLinks.map((l) => l.href.slice(1)));
+  const { scrollYProgress } = useScroll();
+  const progress = useSpring(scrollYProgress, { stiffness: 140, damping: 26, mass: 0.3 });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -45,6 +47,12 @@ export function Navbar() {
           : "bg-transparent",
       )}
     >
+      {/* Reading progress: fills left to right as the page scrolls. */}
+      <motion.div
+        aria-hidden="true"
+        style={{ scaleX: progress }}
+        className="absolute inset-x-0 top-0 z-10 h-1 origin-left bg-linear-to-r from-mint-400 via-mint-500 to-forest-600 shadow-[0_0_12px_rgb(47_191_123/0.6)]"
+      />
       <Container className="flex h-[4.5rem] items-center justify-between gap-6">
         <Logo />
 
