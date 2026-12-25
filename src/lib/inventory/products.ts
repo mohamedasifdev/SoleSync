@@ -10,6 +10,7 @@ import { Inventory } from "@/models/Inventory";
 import { Product, type ProductDoc } from "@/models/Product";
 import { ProductVariant, type VariantDoc } from "@/models/ProductVariant";
 import { StockMovement } from "@/models/StockMovement";
+import { purchasedVariantIds } from "@/models/Purchasing";
 import { searchTextOf } from "./catalog";
 import { PAGE_SIZE, buildSku, compareSizes, normalizeKey, stockState, type Gender, type ProductStatus } from "./constants";
 import { applyStock, type StockLineInput } from "./engine";
@@ -524,6 +525,8 @@ export async function updateProduct(ctx: WorkspaceContext, productId: string, in
     const used = new Set(
       (await Inventory.find({ shopId: ctx.shop.id, variantId: { $in: removed.map((v) => v._id) }, movementCount: { $gt: 0 } }).select("variantId").lean()).map((r) => String(r.variantId)),
     );
+    // Sizes on a purchase order or receipt are kept too, so those documents stay usable.
+    for (const id of await purchasedVariantIds(ctx.shop.id, { variantIds: removed.map((v) => v._id) })) used.add(id);
     const deletable = removed.filter((v) => !used.has(String(v._id))).map((v) => v._id);
     const retire = removed.filter((v) => used.has(String(v._id))).map((v) => v._id);
     if (deletable.length) {
@@ -644,6 +647,7 @@ export async function deleteProduct(ctx: WorkspaceContext, productId: string): P
     Inventory.exists({ shopId: ctx.shop.id, productId: product._id, $or: [{ quantity: { $gt: 0 } }, { movementCount: { $gt: 0 } }] }),
   ]);
   if (history || stocked) return { ok: false, message: "This product has stock history, so it cannot be deleted. Archive it instead." };
+  if ((await purchasedVariantIds(ctx.shop.id, { productId: product._id })).length) return { ok: false, message: "This product is on a purchase order, so it cannot be deleted. Archive it instead." };
   await Inventory.deleteMany({ shopId: ctx.shop.id, productId: product._id, quantity: 0, movementCount: 0 });
   await ProductVariant.deleteMany({ shopId: ctx.shop.id, productId: product._id });
   await Product.deleteOne({ _id: product._id, shopId: ctx.shop.id });

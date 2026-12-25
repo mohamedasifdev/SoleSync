@@ -27,7 +27,9 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[s
           <WorkspaceTopBar params={params} />
         </Suspense>
         {children}
-        <InstallBanner />
+        <div className="contents print:hidden">
+          <InstallBanner />
+        </div>
       </div>
     </div>
   );
@@ -41,7 +43,7 @@ async function WorkspaceSidebar({ params }: { params: Promise<{ slug: string }> 
 
 function TopBarFrame({ accent, children }: { accent?: string; children?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-line bg-white/85 backdrop-blur-md print:hidden">
       <div className="h-1" style={{ backgroundColor: accent || DEFAULT_ACCENT }} aria-hidden="true" />
       <Container>
         <div className="flex h-16 items-center gap-2 sm:gap-3">{children}</div>

@@ -99,7 +99,7 @@ function NavList({ slug, items, onNavigate }: { slug: string; items: NavItem[]; 
 /** Desktop: a fixed column. Hidden below lg, where MobileNav takes over. */
 export function Sidebar({ slug, items }: { slug: string; items: NavItem[] }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-forest-950 lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-forest-950 lg:flex print:hidden">
       <div className="flex h-16 items-center px-5">
         <Logo inverted eager className="focus-visible:outline-2 focus-visible:outline-mint-400" />
       </div>

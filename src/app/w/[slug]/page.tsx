@@ -29,6 +29,8 @@ import {
   shopTimeZone,
   type InventoryHeadline,
 } from "@/lib/dashboard/data";
+import { formatPaise } from "@/lib/inventory/constants";
+import { purchaseHeadline } from "@/lib/purchases/queries";
 import { can, requireWorkspace, type WorkspaceContext } from "@/lib/rbac/context";
 import { ROLE_LABELS } from "@/lib/rbac/permissions";
 import { first } from "@/lib/search-params";
@@ -124,6 +126,14 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
               )}
               <StockAlerts ctx={ctx} stock={stock} title="Inventory alerts" className="md:col-span-2 xl:col-span-1" />
             </div>
+
+            {can(ctx, "purchases.view") && (
+              <PanelBoundary title="Purchases">
+                <Suspense fallback={<PanelSkeleton lines={2} />}>
+                  <PurchasePanel ctx={ctx} />
+                </Suspense>
+              </PanelBoundary>
+            )}
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
               {seesSales && (
@@ -239,6 +249,33 @@ async function BranchPanel({ ctx }: { ctx: WorkspaceContext }) {
     >
       <BranchTable branches={branches} />
       <p className="mt-4 text-xs text-muted">Sales by branch start once Billing / POS is available.</p>
+    </Panel>
+  );
+}
+
+/** Deliveries awaited and, for the owner, what is owed to suppliers. */
+async function PurchasePanel({ ctx }: { ctx: WorkspaceContext }) {
+  const p = await purchaseHeadline(ctx);
+  if (!p) return null;
+  const figures = [
+    { label: "Orders awaiting delivery", value: String(p.open), bad: false },
+    ...(p.outstanding === null
+      ? []
+      : [
+          { label: "To pay suppliers", value: formatPaise(p.outstanding), bad: false },
+          { label: `Overdue (${p.overdueCount} ${p.overdueCount === 1 ? "invoice" : "invoices"})`, value: formatPaise(p.overdueTotal), bad: p.overdueCount! > 0 },
+        ]),
+  ];
+  return (
+    <Panel id="purchases" title="Purchases" action={{ label: "View purchases", href: `/w/${ctx.shop.slug}/purchases` }}>
+      <dl className="grid gap-4 sm:grid-cols-3">
+        {figures.map((f) => (
+          <div key={f.label}>
+            <dt className="text-sm text-muted">{f.label}</dt>
+            <dd className={`mt-0.5 text-2xl font-bold tabular-nums ${f.bad ? "text-critical" : "text-ink"}`}>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
     </Panel>
   );
 }
