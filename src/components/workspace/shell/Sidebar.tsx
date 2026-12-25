@@ -107,7 +107,9 @@ export function Sidebar({ slug, items }: { slug: string; items: NavItem[] }) {
       <div className="flex h-16 items-center px-5">
         <Logo inverted eager className="focus-visible:outline-2 focus-visible:outline-mint-400" />
       </div>
-      <div className="flex-1 overflow-y-auto px-3 pt-2 pb-6 [scrollbar-width:thin]">
+      {/* relative: keeps the screen-reader text of the links inside this box. Without it, the text
+          below the fold makes the whole page taller and the sidebar scrolls away. */}
+      <div className="scroll-on-dark relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-6">
         <NavList slug={slug} items={items} />
       </div>
     </aside>
@@ -157,7 +159,7 @@ export function MobileNav({ slug, items }: { slug: string; items: NavItem[] }) {
               <X className="size-5" aria-hidden="true" />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-3 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="scroll-on-dark relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <NavList slug={slug} items={items} onNavigate={() => setOpen(false)} />
           </div>
         </div>

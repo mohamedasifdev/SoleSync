@@ -200,6 +200,41 @@
   }
 }
 
+/* ---------- Scrollbars ----------
+   A slim rounded thumb with no arrows or track, tinted to sit on light
+   surfaces; scroll-on-dark is for the forest ones. */
+:root {
+  --scroll-thumb: rgb(31 115 83 / 0.32);
+  --scroll-thumb-hover: rgb(31 115 83 / 0.6);
+}
+.scroll-on-dark {
+  --scroll-thumb: rgb(166 220 192 / 0.2);
+  --scroll-thumb-hover: rgb(166 220 192 / 0.45);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--scroll-thumb) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+/* Firefox has no ::-webkit-scrollbar */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
 @utility card {
   background-color: var(--color-surface);
   border-radius: var(--radius-card);
