@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Check, Loader2, Plus, X } from "lucide-react";
+import { AlertCircle, Check, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { createBrandAction, createProductAction, updateProductAction, type InventoryResult } from "@/app/actions/inventory";
@@ -17,6 +17,7 @@ import {
   normalizeKey,
   rupeesToPaise,
 } from "@/lib/inventory/constants";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { ImageUploader, type FormImage } from "./ImageUploader";
 import { Swatch } from "./kit";
 
@@ -407,7 +408,7 @@ export function ProductForm({
             Cancel
           </button>
           <button type="submit" disabled={pending || uploading} className={cn(primarySmall, "min-w-32")}>
-            {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
+            {pending ? <LatticeLoader className="size-4" /> : <Check className="size-4" aria-hidden="true" />}
             {pending ? "Saving…" : productId ? "Save changes" : "Save product"}
           </button>
         </div>

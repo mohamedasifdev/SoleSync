@@ -1,8 +1,8 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { googleSignInAction } from "@/app/actions/auth";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 /** Google's multicolour "G" mark, as Google's sign-in branding guidelines require. */
 function GoogleMark() {
@@ -24,7 +24,7 @@ function Inner({ disabled }: { disabled: boolean }) {
       disabled={pending || disabled}
       className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-full bg-white px-6 text-base font-semibold text-ink ring-1 ring-line transition-[box-shadow,background-color,scale] duration-300 hover:bg-mint-50 hover:ring-mint-300 active:scale-98 disabled:cursor-not-allowed disabled:opacity-60"
     >
-      {pending ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <GoogleMark />}
+      {pending ? <LatticeLoader className="size-5" /> : <GoogleMark />}
       {pending ? "Connecting to Google…" : "Continue with Google"}
     </button>
   );

@@ -11,6 +11,7 @@ import { DEFAULT_ACCENT, cityLine, formatMobile } from "@/lib/shop/branding";
 import { BRANCH_MODES, BUSINESS_TYPES, GST_STATUSES, LANGUAGES, TIMEZONES } from "@/lib/shop/constants";
 import { Branch } from "@/models/Branch";
 import { Shop } from "@/models/Shop";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Settings", robots: { index: false } };
 
@@ -173,11 +174,7 @@ function SettingsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading settings" className="space-y-6">
       <div className="h-9 w-48 animate-pulse rounded-lg bg-white/70" />
-      <div className="grid gap-5 md:grid-cols-2">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-48 animate-pulse rounded-3xl bg-white/70" />
-        ))}
-      </div>
+      <LoadingPanel label="Loading settings" className="h-[25rem]" />
     </div>
   );
 }

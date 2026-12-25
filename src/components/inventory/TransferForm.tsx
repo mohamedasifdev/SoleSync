@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRight, Loader2, Search, Trash2 } from "lucide-react";
+import { ArrowRight, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { searchVariantsAction, transferStockAction, type InventoryResult } from "@/app/actions/inventory";
 import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import { countFormat } from "@/lib/inventory/constants";
 import type { VariantPick } from "@/lib/inventory/products";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Swatch, Thumb, newRequestKey } from "./kit";
 
 type Line = { variantId: string; quantity: number; label: string; sku: string; available: number; hex: string };
@@ -127,7 +128,7 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
       <div aria-live="polite" className="mt-3 space-y-3">
         {searching && (
           <p className="flex items-center gap-2 text-sm text-muted">
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            <LatticeLoader className="size-4" />
             Searching {fromName}…
           </p>
         )}
@@ -220,7 +221,7 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
         <input id="tr-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Sent with Ravi, delivery van" className={cn(inputClass, "mt-1.5")} />
         <div className="mt-4 flex justify-end">
           <button type="button" className={primarySmall} disabled={pending || lines.length === 0 || !to || from === to} onClick={submit}>
-            {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {pending && <LatticeLoader className="size-4" />}
             {pending ? "Transferring…" : `Transfer ${total} ${total === 1 ? "pair" : "pairs"}`}
           </button>
         </div>

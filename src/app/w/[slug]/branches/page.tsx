@@ -5,6 +5,7 @@ import { Container } from "@/components/ui/Container";
 import { listBranches } from "@/lib/rbac/branches";
 import { can, requireWorkspace } from "@/lib/rbac/context";
 import { Shop } from "@/models/Shop";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Branches", robots: { index: false } };
 
@@ -12,7 +13,7 @@ export default function BranchesPage({ params }: PageProps<"/w/[slug]/branches">
   return (
     <main id="main">
       <Container className="py-8 sm:py-10">
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-white/70" aria-busy="true" />}>
+        <Suspense fallback={<LoadingPanel className="h-64" />}>
           <Branches params={params} />
         </Suspense>
       </Container>

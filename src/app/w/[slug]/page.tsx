@@ -40,6 +40,7 @@ import { purchaseHeadline } from "@/lib/purchases/queries";
 import { can, requireWorkspace, type WorkspaceContext } from "@/lib/rbac/context";
 import { ROLE_LABELS } from "@/lib/rbac/permissions";
 import { first } from "@/lib/search-params";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false } };
 
@@ -375,7 +376,7 @@ function DashboardSkeleton() {
       <div className="mt-6 grid grid-cols-1 gap-5">
         <div className="h-36 animate-pulse rounded-3xl bg-white/70" />
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="h-72 animate-pulse rounded-3xl bg-white/70 lg:col-span-2" />
+          <LoadingPanel label="Loading dashboard" className="h-72 lg:col-span-2" />
           <div className="h-72 animate-pulse rounded-3xl bg-white/70" />
         </div>
         <div className="grid gap-5 md:grid-cols-3">

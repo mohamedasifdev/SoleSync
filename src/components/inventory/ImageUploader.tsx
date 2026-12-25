@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, ImagePlus, Loader2, Star, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, ImagePlus, Star, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { discardImageAction } from "@/app/actions/inventory";
 import { cn } from "@/lib/cn";
 import { MAX_PRODUCT_IMAGES, PRODUCT_IMAGE_ACCEPT, PRODUCT_IMAGE_MAX_BYTES } from "@/lib/inventory/constants";
 import { productImageUrl } from "@/lib/inventory/images";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 export type FormImage = { key: string; id: string | null; url: string | null; preview: string | null; progress: number; error: string | null; fresh: boolean; file?: File };
 
@@ -90,7 +91,7 @@ export function ImageUploader({ slug, images, onChange, error }: { slug: string;
                       <div className="h-full rounded-full bg-forest-700 transition-[width]" style={{ width: `${Math.max(4, img.progress)}%` }} />
                     </div>
                     <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-forest-900">
-                      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                      <LatticeLoader className="size-3" />
                       {img.progress < 100 ? `Uploading ${img.progress}%` : "Processing…"}
                     </p>
                   </div>

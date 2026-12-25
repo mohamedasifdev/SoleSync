@@ -6,7 +6,6 @@ import {
   Check,
   ChevronDown,
   ImagePlus,
-  Loader2,
   Pencil,
   RefreshCw,
   Rocket,
@@ -48,6 +47,7 @@ import {
 } from "@/lib/shop/constants";
 import { STEP_SCHEMAS, fieldErrors, type FieldErrors } from "@/lib/shop/validation";
 import type { DraftView } from "@/lib/shop/draft";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { BillPreview, type BillPreviewData } from "./BillPreview";
 import { ShopLogo } from "./ShopLogo";
 
@@ -314,7 +314,7 @@ export function Wizard({ user, draft }: { user: { name: string; email: string };
             >
               {pending ? (
                 <>
-                  <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                  <LatticeLoader className="size-5" />
                   {creating ? "Creating workspace…" : "Saving…"}
                 </>
               ) : step === 5 ? (
@@ -640,7 +640,7 @@ function LogoUploader({
           <ShopLogo name={name} logoUrl={shown} accent={accent} size="xl" />
           {busy === "upload" && (
             <span className="absolute inset-0 flex items-center justify-center rounded-3xl bg-white/70">
-              <Loader2 className="size-6 animate-spin text-forest-900" aria-hidden="true" />
+              <LatticeLoader className="size-6 text-forest-900" />
             </span>
           )}
         </div>
@@ -664,7 +664,7 @@ function LogoUploader({
                     disabled={busy !== null}
                     className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold text-critical transition-colors hover:bg-critical-soft disabled:opacity-60"
                   >
-                    {busy === "remove" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
+                    {busy === "remove" ? <LatticeLoader className="size-4" /> : <Trash2 className="size-4" aria-hidden="true" />}
                     Remove
                   </button>
                 )}

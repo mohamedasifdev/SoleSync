@@ -8,6 +8,7 @@ import { Container } from "@/components/ui/Container";
 import { listShops, listUsers } from "@/lib/rbac/admin";
 import { requireSuperAdmin } from "@/lib/rbac/platform";
 import { first } from "@/lib/search-params";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Platform admin", robots: { index: false } };
 
@@ -17,7 +18,7 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
       <AppHeader />
       <main id="main">
         <Container className="py-8 sm:py-10">
-          <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-white/70" aria-busy="true" />}>
+          <Suspense fallback={<LoadingPanel className="h-64" />}>
             <Admin searchParams={searchParams} />
           </Suspense>
         </Container>

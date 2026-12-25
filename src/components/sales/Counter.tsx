@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronDown, Loader2, Minus, PauseCircle, Plus, ReceiptText, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, Minus, PauseCircle, Plus, ReceiptText, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import { payLabel, supplyTypeOf } from "@/lib/sales/constants";
 import { NO_DISCOUNT, effectiveDiscountBp, priceSale, type Discount, type SaleTotals } from "@/lib/sales/pricing";
 import type { Catalogue as CatalogueData, CounterProduct, CounterSetup, CounterVariant } from "@/lib/sales/queries";
 import { INDIAN_STATES } from "@/lib/shop/constants";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Catalogue, type CatalogueFilters } from "./Catalogue";
 import { CustomerPicker } from "./CustomerPicker";
 import { PaymentFields, newPayment, readPayment } from "./PaymentFields";
@@ -638,7 +639,7 @@ function HoldDialog({ slug, open, onClose, cart, branchId, label: initialLabel, 
         </label>
         {result && !result.ok && <Notice result={result} />}
         <button type="submit" disabled={pending} className={cn(primarySmall, "h-12 text-base")}>
-          {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {pending && <LatticeLoader className="size-4" />}
           {needsApproval ? "Send for approval" : "Hold bill"}
         </button>
       </form>
@@ -738,7 +739,7 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, on
         )}
         {result && !result.ok && <Notice result={result} />}
         <button type="submit" disabled={pending} className={cn(primarySmall, "h-14 text-base")}>
-          {pending && <Loader2 className="size-5 animate-spin" aria-hidden="true" />}
+          {pending && <LatticeLoader className="size-5" />}
           {pending ? "Saving the bill" : "Complete sale"}
         </button>
       </form>

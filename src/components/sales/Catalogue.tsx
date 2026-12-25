@@ -1,12 +1,13 @@
 "use client";
 
-import { Loader2, PackageSearch, Search, X } from "lucide-react";
+import { PackageSearch, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Swatch, Thumb } from "@/components/inventory/kit";
 import { inputClass } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
 import { formatPaise, sizeSystemLabel } from "@/lib/inventory/constants";
 import type { Catalogue as CatalogueData, CounterProduct, CounterVariant } from "@/lib/sales/queries";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { fetchCatalogue } from "./cart";
 
 export type CatalogueFilters = { brands: { id: string; name: string }[]; categories: { id: string; name: string }[] };
@@ -112,7 +113,7 @@ export function Catalogue({
             className={cn(inputClass, "h-12 ps-12 pe-12 text-base")}
           />
           {state === "loading" ? (
-            <Loader2 className="absolute top-1/2 right-4 size-5 -translate-y-1/2 animate-spin text-muted" aria-hidden="true" />
+            <LatticeLoader className="absolute top-1/2 right-4 size-5 -translate-y-1/2 text-muted" />
           ) : (
             q && (
               <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute top-1 right-1 inline-flex size-10 items-center justify-center rounded-lg text-muted hover:bg-mint-50 hover:text-ink">

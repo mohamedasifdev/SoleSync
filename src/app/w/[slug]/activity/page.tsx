@@ -5,6 +5,7 @@ import { Container } from "@/components/ui/Container";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { listAudit } from "@/lib/rbac/branches";
 import { requireWorkspace } from "@/lib/rbac/context";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Activity log", robots: { index: false } };
 
@@ -14,7 +15,7 @@ export default function ActivityPage({ params }: PageProps<"/w/[slug]/activity">
   return (
     <main id="main" className="flex-1">
       <Container className="py-6 sm:py-8">
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-white/70" aria-busy="true" aria-label="Loading activity" />}>
+        <Suspense fallback={<LoadingPanel label="Loading activity" className="h-64" />}>
           <Activity params={params} />
         </Suspense>
       </Container>

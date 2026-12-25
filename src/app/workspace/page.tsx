@@ -9,13 +9,14 @@ import { Container } from "@/components/ui/Container";
 import { requireUser } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/rbac/permissions";
 import { findOwnedWorkspace, listUserWorkspaces } from "@/lib/shop/workspace";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Choose a workspace", robots: { index: false } };
 
 /** One workspace: open it. Several: choose. None: set up a shop. */
 export default function WorkspaceIndexPage() {
   return (
-    <Suspense fallback={<p className="p-8 text-center text-sm text-muted">Opening your workspace…</p>}>
+    <Suspense fallback={<LoadingPanel label="Opening your workspace" className="min-h-dvh rounded-none bg-transparent" />}>
       <OpenWorkspace />
     </Suspense>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Bell, Loader2, PackageMinus, PackagePlus, X } from "lucide-react";
+import { ArrowLeftRight, Bell, PackageMinus, PackagePlus, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { adjustStockAction, setThresholdsAction, type InventoryResult } from "@/app/actions/inventory";
@@ -8,6 +8,7 @@ import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/w
 import { cn } from "@/lib/cn";
 import { MANUAL_MOVEMENT_TYPES, MOVEMENT_TYPES, compareSizes, countFormat, normalizeKey, stockState, type ManualMovementType } from "@/lib/inventory/constants";
 import type { VariantView } from "@/lib/inventory/products";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Swatch, newRequestKey } from "./kit";
 
 type Branch = { id: string; name: string; status: "active" | "inactive" };
@@ -418,7 +419,7 @@ export function StockPanel({
                 disabled={pending || Boolean(overdraw) || (mode.kind === "adjust" && (list.length === 0 || reason.trim().length < 3))}
                 onClick={submit}
               >
-                {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                {pending && <LatticeLoader className="size-4" />}
                 {mode.kind === "threshold" ? "Save alert levels" : pending ? "Saving…" : "Save stock change"}
               </button>
             </div>

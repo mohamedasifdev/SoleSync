@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, Copy, Download, FileText, Loader2, Mail, MessageCircle, Printer, QrCode, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, FileText, Mail, MessageCircle, Printer, QrCode, Share2 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { changeLinkAction, emailReceiptAction, receiptEventAction, receiptOptionsAction, type ReceiptOptions } from "@/app/actions/receipts";
 import { newRequestKey } from "@/components/inventory/kit";
@@ -9,6 +9,7 @@ import { Notice, TextInput, primarySmall, secondarySmall } from "@/components/wo
 import { cn } from "@/lib/cn";
 import { RECEIPT_FORMATS, RECEIPT_LANGUAGES, type ReceiptAction, type ReceiptFormat, type ReceiptLanguage } from "@/lib/receipts/settings";
 import { whatsappNumber, whatsappUrl } from "@/lib/receipts/share";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { canShareFiles, fetchReceiptPdf, printReceipt, saveFile, type ReceiptTarget } from "./print";
 
 type Panel = "home" | "whatsapp" | "email" | "qr";
@@ -82,11 +83,11 @@ export function ReceiptActions({ target, defaults, focusFirst, onPaper }: { targ
   };
 
   const buttons: { key: Exclude<ReceiptAction, "none">; label: string; icon: ReactNode; run: () => void }[] = [
-    { key: "print", label: "Print bill", icon: busy === "print" ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <Printer className="size-5" aria-hidden="true" />, run: print },
+    { key: "print", label: "Print bill", icon: busy === "print" ? <LatticeLoader className="size-5" /> : <Printer className="size-5" aria-hidden="true" />, run: print },
     { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle className="size-5" aria-hidden="true" />, run: () => open("whatsapp") },
     { key: "email", label: "Email", icon: <Mail className="size-5" aria-hidden="true" />, run: () => open("email") },
     { key: "qr", label: "QR code", icon: <QrCode className="size-5" aria-hidden="true" />, run: () => open("qr") },
-    { key: "pdf", label: "Download PDF", icon: busy === "pdf" ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <Download className="size-5" aria-hidden="true" />, run: download },
+    { key: "pdf", label: "Download PDF", icon: busy === "pdf" ? <LatticeLoader className="size-5" /> : <Download className="size-5" aria-hidden="true" />, run: download },
   ];
   // The shop's preferred way comes first and widest; the others keep their order.
   const first = buttons.find((b) => b.key === defaults.action) ?? buttons[0];
@@ -108,7 +109,7 @@ export function ReceiptActions({ target, defaults, focusFirst, onPaper }: { targ
     </div>
   ) : (
     <p className="flex items-center gap-2 text-sm text-muted" role="status">
-      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      <LatticeLoader className="size-4" />
       Getting the bill ready
     </p>
   );
@@ -262,12 +263,12 @@ function WhatsApp({ target, options, paper, note }: { target: ReceiptTarget; opt
         )}
         {shareable ? (
           <button type="button" onClick={share} disabled={!file} className={cn(secondarySmall, big)}>
-            {file ? <Share2 className="size-5" aria-hidden="true" /> : <Loader2 className="size-5 animate-spin" aria-hidden="true" />}
+            {file ? <Share2 className="size-5" aria-hidden="true" /> : <LatticeLoader className="size-5" />}
             Share PDF file
           </button>
         ) : (
           <button type="button" onClick={download} disabled={busy} className={cn(secondarySmall, big)}>
-            {busy ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <FileText className="size-5" aria-hidden="true" />}
+            {busy ? <LatticeLoader className="size-5" /> : <FileText className="size-5" aria-hidden="true" />}
             PDF to attach
           </button>
         )}

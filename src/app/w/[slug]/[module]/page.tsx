@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Container } from "@/components/ui/Container";
 import { plannedModule } from "@/lib/dashboard/modules";
 import { requireWorkspace } from "@/lib/rbac/context";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 /**
  * Planned modules (Reports, AI insights, ...). The sidebar links here so a
@@ -22,7 +23,7 @@ export default function PlannedModulePage({ params }: PageProps<"/w/[slug]/[modu
   return (
     <main id="main" className="flex-1">
       <Container className="py-6 sm:py-8">
-        <Suspense fallback={<div className="h-64 max-w-2xl animate-pulse rounded-3xl bg-white/70" aria-busy="true" />}>
+        <Suspense fallback={<LoadingPanel className="h-64 max-w-2xl" />}>
           <Planned params={params} />
         </Suspense>
       </Container>

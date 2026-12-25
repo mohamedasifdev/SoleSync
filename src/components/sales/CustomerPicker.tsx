@@ -1,12 +1,13 @@
 "use client";
 
-import { Loader2, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { createCustomerAction, type SaleResult } from "@/app/actions/sales";
 import { Dialog } from "@/components/inventory/kit";
 import { Notice, TextInput, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import type { CustomerPick } from "@/lib/sales/queries";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 /** Find a customer by name or mobile, or add one with just those two details. */
 export function CustomerPicker({ slug, open, onClose, onPick }: { slug: string; open: boolean; onClose: () => void; onPick: (c: CustomerPick) => void }) {
@@ -97,7 +98,7 @@ function NewCustomer({ slug, seed, onBack, onDone }: { slug: string; seed: strin
       {result && !result.ok && (result.id || !result.fieldErrors) && <Notice result={result} />}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={pending} className={cn(primarySmall, "h-11 px-5")}>
-          {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {pending && <LatticeLoader className="size-4" />}
           Add to bill
         </button>
         <button type="button" onClick={onBack} className={cn(secondarySmall, "h-11")}>

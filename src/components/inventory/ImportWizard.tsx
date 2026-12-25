@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Info, Loader2, RotateCcw, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Info, RotateCcw, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { previewImportAction, runImportAction } from "@/app/actions/inventory";
@@ -8,6 +8,7 @@ import { primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import { countFormat } from "@/lib/inventory/constants";
 import type { ImportIssue, ImportPreview } from "@/lib/inventory/importer";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 type Step = { kind: "choose" } | { kind: "preview"; preview: ImportPreview } | { kind: "done"; message: string; already: boolean };
 
@@ -89,7 +90,7 @@ export function ImportWizard({ slug }: { slug: string }) {
               }}
               className="mt-4 flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-mint-300 bg-mint-50/50 px-6 py-12 text-center transition-colors hover:border-forest-600 hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-mint-500"
             >
-              {pending ? <Loader2 className="size-7 animate-spin text-forest-800" aria-hidden="true" /> : <Upload className="size-7 text-forest-800" aria-hidden="true" />}
+              {pending ? <LatticeLoader className="size-7 text-forest-800" /> : <Upload className="size-7 text-forest-800" aria-hidden="true" />}
               <span className="font-semibold text-ink">{pending ? `Checking ${file?.name ?? "file"}…` : "Choose or drop a .csv file"}</span>
               <span className="text-xs text-muted">Up to 2 MB and 5,000 rows</span>
             </button>
@@ -291,7 +292,7 @@ function Preview({ preview, pending, error, runErrors, onRun, onReset }: { previ
           Cancel
         </button>
         <button type="button" onClick={onRun} disabled={!preview.ok || pending || errors.length > 0} className={primarySmall}>
-          {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {pending && <LatticeLoader className="size-4" />}
           {pending ? "Importing…" : `Import ${preview.totals.products} ${preview.totals.products === 1 ? "product" : "products"}`}
         </button>
       </div>

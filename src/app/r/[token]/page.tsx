@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { amount, type DocRow, type ReceiptDoc } from "@/lib/receipts/model";
 import { openPublicReceipt } from "@/lib/receipts/public";
 import { shopInitials } from "@/lib/shop/branding";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 /**
  * A customer's own bill, opened with the link from their receipt, WhatsApp or
@@ -27,7 +28,7 @@ const tamil = Noto_Sans_Tamil({ subsets: ["tamil"], display: "swap", preload: fa
 export default function PublicReceiptPage({ params }: PageProps<"/r/[token]">) {
   return (
     <main id="main" className="min-h-dvh px-3 py-5 sm:px-5 sm:py-10 print:p-0">
-      <Suspense fallback={<div className="mx-auto h-[70dvh] max-w-xl animate-pulse rounded-3xl bg-white/70" role="status" aria-label="Opening the bill" />}>
+      <Suspense fallback={<LoadingPanel label="Opening the bill" className="mx-auto h-[70dvh] max-w-xl" />}>
         <Receipt params={params} />
       </Suspense>
     </main>

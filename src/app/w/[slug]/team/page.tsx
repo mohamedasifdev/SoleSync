@@ -7,6 +7,7 @@ import { listAudit } from "@/lib/rbac/branches";
 import { can, requireWorkspace } from "@/lib/rbac/context";
 import { describeActivity as describe, formatActivityTime } from "@/lib/rbac/audit-text";
 import { listInvitations, listMembers } from "@/lib/rbac/team";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Team", robots: { index: false } };
 
@@ -14,7 +15,7 @@ export default function TeamPage({ params }: PageProps<"/w/[slug]/team">) {
   return (
     <main id="main">
       <Container className="py-8 sm:py-10">
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-white/70" aria-busy="true" />}>
+        <Suspense fallback={<LoadingPanel className="h-64" />}>
           <Team params={params} />
         </Suspense>
       </Container>

@@ -1,0 +1,47 @@
+/* In a layer, so size, colour and position utilities win. */
+@layer components {
+  .lattice-loader {
+    --lattice-idle: 0.18;
+    --lattice-cycle: 864ms;
+    display: inline-grid;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 11%;
+  }
+
+  .lattice-loader > span {
+    border-radius: 50%;
+    background: currentColor;
+    opacity: var(--lattice-idle);
+    animation: lattice-on var(--lattice-cycle) cubic-bezier(0.4, 0, 0.3, 1) infinite;
+  }
+
+  .lattice-loader > [data-hole] {
+    opacity: calc(var(--lattice-idle) * 0.47);
+    animation: none;
+  }
+}
+
+@keyframes lattice-on {
+  0%,
+  62%,
+  100% {
+    opacity: var(--lattice-idle);
+    transform: scale(0.78);
+  }
+
+  18%,
+  42% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lattice-loader > span:not([data-hole]) {
+    animation: none;
+    opacity: 0.7;
+  }
+}

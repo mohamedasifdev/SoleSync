@@ -1,12 +1,13 @@
 "use client";
 
-import { Building2, Check, ChevronsUpDown, Loader2, Plus, ShieldCheck } from "lucide-react";
+import { Building2, Check, ChevronsUpDown, Plus, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { selectBranchAction } from "@/app/actions/workspace";
 import { ShopLogo } from "@/components/onboarding/ShopLogo";
 import { LogoMark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 import { ROLE_LABELS, type Role } from "@/lib/rbac/permissions";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Notice, Popover, useRunner } from "./ui";
 
 type Workspace = { slug: string; displayName: string; accentColor: string; logoUrl: string | null; role: Role };
@@ -105,7 +106,7 @@ export function BranchSwitcher({ slug, branches, currentId }: { slug: string; br
   }
   const trigger = (
     <span className="flex items-center gap-2 rounded-full bg-white px-2.5 py-1.5 text-sm font-semibold text-ink ring-1 ring-line transition-colors hover:bg-mint-50 sm:px-3">
-      {pending ? <Loader2 className="size-4 animate-spin text-muted" aria-hidden="true" /> : <Building2 className="size-4 text-forest-800" aria-hidden="true" />}
+      {pending ? <LatticeLoader className="size-4 text-muted" /> : <Building2 className="size-4 text-forest-800" aria-hidden="true" />}
       <span className="sr-only max-w-36 truncate sm:not-sr-only">{current.name}</span>
       {branches.length > 1 && <ChevronsUpDown className="hidden size-3.5 text-muted sm:block" aria-hidden="true" />}
     </span>

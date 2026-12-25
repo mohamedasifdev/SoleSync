@@ -10,6 +10,7 @@ import { loadDraft } from "@/lib/shop/draft";
 import { pendingInvitationsFor } from "@/lib/rbac/team";
 import { ROLE_LABELS } from "@/lib/rbac/permissions";
 import { findOwnedWorkspace, listUserWorkspaces } from "@/lib/shop/workspace";
+import { LoadingPanel } from "@/components/ui/LatticeLoader";
 
 export const metadata: Metadata = { title: "Set up your shop", robots: { index: false } };
 
@@ -71,7 +72,7 @@ function WizardSkeleton() {
           ))}
         </div>
       </div>
-      <div className="h-[32rem] animate-pulse rounded-3xl bg-white/70" />
+      <LoadingPanel className="h-[32rem]" />
     </div>
   );
 }

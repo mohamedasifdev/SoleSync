@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 /** Server-rendered pieces shared by the product and inventory pages. */
 
@@ -114,17 +115,9 @@ export function PageSkeleton({ rows = 6 }: { rows?: number }) {
       <div className="h-8 w-48 animate-pulse rounded-lg bg-white/70" />
       <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-white/60" />
       <div className="mt-6 h-11 w-full max-w-xl animate-pulse rounded-full bg-white/70" />
-      <div className="card mt-6 p-5">
-        {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex items-center gap-4 border-b border-line/60 py-3 last:border-0">
-            <div className="size-12 animate-pulse rounded-xl bg-mint-50" />
-            <div className="flex-1 space-y-2">
-              <div className="h-3.5 w-1/3 animate-pulse rounded bg-mint-100" />
-              <div className="h-3 w-1/2 animate-pulse rounded bg-mint-50" />
-            </div>
-            <div className="hidden h-3.5 w-16 animate-pulse rounded bg-mint-50 sm:block" />
-          </div>
-        ))}
+      {/* As tall as the rows it stands in for, so the page does not jump. */}
+      <div style={{ height: `${rows * 4.6 + 2.5}rem` }} className="card mt-6 flex items-center justify-center">
+        <LatticeLoader className="size-10 text-mint-600" />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { formatPaise } from "@/lib/inventory/constants";
 import { PAY_METHODS } from "@/lib/sales/constants";
 import type { Catalogue as CatalogueData, CounterProduct, CounterVariant } from "@/lib/sales/queries";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Catalogue, type CatalogueFilters } from "./Catalogue";
 import { PaymentFields, newPayment, readPayment } from "./PaymentFields";
 import { ReturnLines, chosenLines, linesReady, type ReturnRows, type SoldLine } from "./ReturnLines";
@@ -101,7 +102,7 @@ export function ExchangeForm({ slug, saleId, branchId, lines, filters, initial, 
           <p className="text-sm text-muted">{chosenLines(rows).length === 0 ? "Choose the pairs that came back." : !linesReady(rows) ? "Say why each pair came back and its condition." : "Tap a size to choose what the customer takes."}</p>
         ) : !quote ? (
           <p className="flex items-center gap-2 text-sm text-muted" role="status">
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            <LatticeLoader className="size-4" />
             Working out the difference
           </p>
         ) : !good ? (

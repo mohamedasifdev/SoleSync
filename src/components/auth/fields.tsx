@@ -1,10 +1,11 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Info, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Info } from "lucide-react";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/cn";
 import { PASSWORD_RULES } from "@/lib/auth/validation";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 const inputClass =
   "block h-12 w-full rounded-xl bg-white px-4 text-base text-ink ring-1 ring-line transition-[box-shadow,background-color] placeholder:text-muted/70 focus:ring-2 focus:ring-mint-500 focus:outline-none aria-invalid:ring-critical aria-invalid:focus:ring-critical disabled:bg-mint-50";
@@ -147,7 +148,7 @@ export function SubmitButton({ children, pendingLabel, className }: { children: 
     >
       {pending ? (
         <>
-          <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+          <LatticeLoader className="size-5" />
           {pendingLabel}
         </>
       ) : (

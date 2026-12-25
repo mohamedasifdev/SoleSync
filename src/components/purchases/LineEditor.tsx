@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Search, Trash2 } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useId } from "react";
 import { searchPurchaseItemsAction } from "@/app/actions/purchasing";
 import { Swatch, Thumb } from "@/components/inventory/kit";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { GST_RATES, compareSizes, countFormat, formatPaise, paiseToInput, rupeesToPaise } from "@/lib/inventory/constants";
 import { percentToBp, type PricedLineInput } from "@/lib/purchases/money";
 import type { PickProduct } from "@/lib/purchases/queries";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 /**
  * The items of a purchase order or direct purchase: search for a product,
@@ -111,7 +112,7 @@ export function LineEditor({ slug, branchId, costs, entries, onChange }: { slug:
         <div aria-live="polite">
           {searching && (
             <p className="mt-2 flex items-center gap-2 text-sm text-muted">
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              <LatticeLoader className="size-4" />
               Searching…
             </p>
           )}

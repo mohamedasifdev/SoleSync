@@ -1,12 +1,13 @@
 "use client";
 
-import { Loader2, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, createContext, useCallback, useContext, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { PurchaseResult } from "@/app/actions/purchasing";
 import { Dialog, newRequestKey } from "@/components/inventory/kit";
 import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
+import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 const FormSaved = createContext<(() => void) | null>(null);
 
@@ -68,7 +69,7 @@ export function useSubmit(onSaved?: (r: PurchaseResult) => void) {
 export function SubmitButton({ pending, children, className, disabled, onClick, type = "submit" }: { pending: boolean; children: ReactNode; className?: string; disabled?: boolean; onClick?: () => void; type?: "submit" | "button" }) {
   return (
     <button type={type} onClick={onClick} disabled={pending || disabled} className={cn(primarySmall, "h-11 px-5", className)}>
-      {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+      {pending && <LatticeLoader className="size-4" />}
       {children}
     </button>
   );
