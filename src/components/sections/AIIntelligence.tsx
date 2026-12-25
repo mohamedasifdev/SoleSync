@@ -1,5 +1,6 @@
 import { Archive, ChartSpline, PackagePlus, Ruler, type LucideIcon } from "lucide-react";
 import { Container, Section } from "@/components/ui/Container";
+import PixelCard from "@/components/ui/PixelCard";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 
@@ -49,26 +50,31 @@ export function AIIntelligence() {
             const Icon = c.icon;
             return (
               <li key={c.title}>
-                <Reveal
-                  delay={(i % 2) * 0.06}
-                  data-spotlight=""
-                  className="card-hover group flex h-full flex-col rounded-3xl bg-forest-900 p-6 ring-1 ring-white/10 hover:ring-mint-400/40 sm:p-6"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="icon-tilt flex size-12 shrink-0 items-center justify-center rounded-2xl bg-mint-400 text-forest-950">
-                      <Icon className="size-5" aria-hidden="true" />
+                <Reveal delay={(i % 2) * 0.06} className="h-full">
+                  <PixelCard
+                    origin="pointer"
+                    opacity={0.55}
+                    fade={0.7}
+                    glow={0.6}
+                    introDelay={300 + i * 120}
+                    className="card-hover group flex h-full flex-col rounded-3xl bg-forest-900 p-6 ring-1 ring-white/10 hover:ring-mint-400/40"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="icon-tilt flex size-12 shrink-0 items-center justify-center rounded-2xl bg-mint-400 text-forest-950">
+                        <Icon className="size-5" aria-hidden="true" />
+                      </div>
+                      <h3 className="text-lg font-bold text-white">{c.title}</h3>
                     </div>
-                    <h3 className="text-lg font-bold text-white">{c.title}</h3>
-                  </div>
-                  <p className="mt-4 leading-relaxed text-mint-100/75">{c.description}</p>
-                  <div className="mt-auto pt-6">
-                    <div className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
-                      <p className="text-xs font-semibold tracking-wide text-mint-400 uppercase">
-                        Example insight (demo)
-                      </p>
-                      <p className="mt-1 text-sm text-white">{c.sample}</p>
+                    <p className="mt-4 leading-relaxed text-mint-100/75">{c.description}</p>
+                    <div className="mt-auto pt-6">
+                      <div className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
+                        <p className="text-xs font-semibold tracking-wide text-mint-400 uppercase">
+                          Example insight (demo)
+                        </p>
+                        <p className="mt-1 text-sm text-white">{c.sample}</p>
+                      </div>
                     </div>
-                  </div>
+                  </PixelCard>
                 </Reveal>
               </li>
             );
