@@ -8,7 +8,7 @@ import { plannedModule } from "@/lib/dashboard/modules";
 import { requireWorkspace } from "@/lib/rbac/context";
 
 /**
- * Planned modules (Products, Billing, ...). The sidebar links here so a
+ * Planned modules (Reports, AI insights, ...). The sidebar links here so a
  * module that is not built yet explains itself instead of a broken link.
  * Unknown names are 404; modules outside the member's role are 403, the
  * same as the real module will be.

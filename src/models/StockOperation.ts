@@ -29,7 +29,7 @@ const operationSchema = new Schema(
   {
     shopId: { type: Schema.Types.ObjectId, ref: "Shop", required: true },
     key: { type: String, required: true },
-    kind: { type: String, enum: ["adjustment", "transfer", "import", "opening", "purchase"], required: true },
+    kind: { type: String, enum: ["adjustment", "transfer", "import", "opening", "purchase", "sale"], required: true },
     status: { type: String, enum: ["pending", "applied", "failed"], default: "pending" },
     lines: { type: [lineSchema], default: [] },
     reason: { type: String, default: "" },
@@ -51,7 +51,7 @@ export type StockOperationDoc = {
   _id: Types.ObjectId;
   shopId: Types.ObjectId;
   key: string;
-  kind: "adjustment" | "transfer" | "import" | "opening" | "purchase";
+  kind: "adjustment" | "transfer" | "import" | "opening" | "purchase" | "sale";
   status: "pending" | "applied" | "failed";
   lines: {
     branchId: Types.ObjectId;

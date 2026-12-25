@@ -28,7 +28,10 @@ export type AuditAction =
   | "stock.transferred"
   | "stock.imported"
   | "supplier.changed"
-  | "purchase.recorded";
+  | "purchase.recorded"
+  | "sale.recorded"
+  | "customer.changed"
+  | "billing.settings_changed";
 
 /**
  * Records a change. Auditing must never undo the change it describes, so a
@@ -38,7 +41,7 @@ export async function audit(entry: {
   shopId: Types.ObjectId | null;
   actorId: string;
   action: AuditAction;
-  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "stock" | "supplier" | "purchase";
+  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "stock" | "supplier" | "purchase" | "sale" | "customer";
   targetId: string;
   targetLabel?: string;
   details?: Record<string, unknown>;

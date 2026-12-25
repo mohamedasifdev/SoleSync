@@ -289,3 +289,40 @@ Stock only changes through the inventory engine (`applyStock`). Goods are receiv
 | Costs, invoices, payments, returns, ledger, exports | yes | no | no | no |
 
 Costs and balances are removed on the server, so they never reach a manager's browser.
+
+## Billing, sales, returns & customers (Phase 8)
+
+Pages: `/w/[slug]/billing` (counter, held bills, billing settings), `/sales` (history, bill, daily summary, return, exchange), `/returns`, `/customers`. Code: `src/lib/sales` (services), `src/models/Sales.ts`, `src/models/Customer.ts`, `src/app/actions/sales.ts`, `src/components/sales`.
+
+| Action | Stock | Money | Record |
+| --- | --- | --- | --- |
+| Hold a bill | no change | no change | `HeldBill` |
+| Complete a sale | sold pairs removed | received | `Sale` (INV) |
+| Return | resellable pairs added | refunded | `SalesReturn` (CRN) |
+| Exchange | resellable pairs added, new pairs removed | only the difference | `SalesReturn` + a new `Sale` |
+| Cancel a bill | resellable pairs added | refunded by the original methods | `SalesReturn` (cancellation) |
+
+**Pricing** is integer paise. The browser shows a running total, but the server prices every bill again from its own records and refuses it if the total differs. A bill discount is shared over the lines, and each line keeps what the customer actually paid for it, so partial refunds add up exactly to the bill.
+
+**GST** is charged only when the shop is saved as GST-registered with a GSTIN, at each product's own rate: CGST and SGST in equal halves within the state, IGST otherwise. Composition and unregistered shops charge none.
+
+**Consistency.** Every operation has a unique `SalePosting`, so repeating a request returns the first result.
+- Atlas or any replica set: bill number, stock, bill and money commit in one transaction.
+- Standalone MongoDB: the operation is written down first and then carried out in repeatable steps. An interrupted one is finished once by a retry, the next change to that bill, or the next visit to a sales page. The number of a refused bill can be set aside until the next bill uses it.
+
+Sales, returns and money entries cannot be edited or deleted; corrections are new records.
+
+**Permissions**
+
+| | Owner | Manager (own branches) | Cashier (own branches) |
+| --- | --- | --- | --- |
+| Bill, hold, customers | yes | yes | yes |
+| Sales history | all | own branches | own bills only |
+| Discounts | no limit | up to the set limit, 0% at first | up to the set limit, 0% at first |
+| Change a price | yes | if allowed in settings | no |
+| Approve held discounts | yes | within their own limit | no |
+| Returns and exchanges | yes | yes | if allowed in settings |
+| Cancel a bill, daily summary, customer totals | yes | yes | no |
+| Cost and gross profit, billing settings | yes | no | no |
+
+Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. Printing, PDF, sharing, barcode scanning and offline billing are not part of this phase.

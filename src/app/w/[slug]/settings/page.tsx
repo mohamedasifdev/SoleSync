@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Building2, CheckCircle2, KeyRound, MapPin, Palette, Settings2, Store, type LucideIcon } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { AccountCard } from "@/components/auth/AccountCard";
@@ -44,6 +45,16 @@ async function Settings({ params }: Pick<PageProps<"/w/[slug]/settings">, "param
           {showBusiness
             ? "Your account, your access, and the business details saved when the shop was registered. Editing these comes in a later update."
             : "Your account, your access and the branch you are working at."}
+          {can(ctx, "settings.manage") && (
+            <>
+              {" "}
+              Discount limits, tax and returns rules are in{" "}
+              <Link href={`/w/${ctx.shop.slug}/billing/settings`} className="font-semibold text-forest-800 underline underline-offset-2">
+                Billing settings
+              </Link>
+              .
+            </>
+          )}
         </p>
       </div>
 

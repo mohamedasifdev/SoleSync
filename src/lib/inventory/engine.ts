@@ -102,9 +102,15 @@ class Refused extends Error {
 // Public API
 // ---------------------------------------------------------------------------
 
-export async function applyStock(request: StockRequest): Promise<StockResult> {
+/**
+ * With a session, the change joins the caller's transaction, so a bill and its
+ * stock commit together. The caller must abort the transaction when the result
+ * is not ok.
+ */
+export async function applyStock(request: StockRequest, session?: ClientSession): Promise<StockResult> {
   const invalid = validate(request);
   if (invalid) return invalid;
+  if (session) return run(request, session);
 
   if (await transactionsSupported()) {
     const session = await mongoose.startSession();

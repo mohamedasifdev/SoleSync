@@ -4,6 +4,8 @@ import { can, type WorkspaceContext } from "@/lib/rbac/context";
 import { roleSeesAllBranches, type Role } from "@/lib/rbac/permissions";
 import { listInvitations, listMembers } from "@/lib/rbac/team";
 import { inventoryHeadline } from "@/lib/inventory/stock";
+import { addDays } from "@/lib/purchases/constants";
+import { salesFigures, waitingApprovals, type SalesFigures } from "@/lib/sales/queries";
 import { Types } from "mongoose";
 import { Shop } from "@/models/Shop";
 
@@ -13,20 +15,15 @@ import { Shop } from "@/models/Shop";
  * for managers and staff, to their branches. What a role may not see is
  * never loaded, not just hidden.
  *
- * Stock figures come from the inventory module. Sales and billing figures do
- * not exist yet (later phases): their metrics are returned with
- * `value: null` and rendered as "not available yet"; nothing is estimated.
+ * Stock figures come from the inventory module and sales figures from the
+ * recorded bills and returns (src/lib/sales/queries.ts); nothing is estimated.
  */
-
-export type MetricSource = "billing" | "inventory";
 
 export type Metric = {
   key: string;
   label: string;
-  /** null until the module that produces it exists. */
-  value: number | null;
+  value: number;
   format: "inr" | "count";
-  source: MetricSource;
 };
 
 /** Which part of the shop the dashboard describes. */
@@ -38,28 +35,38 @@ export function dashboardScope(ctx: WorkspaceContext) {
 const METRICS: Record<Role, Omit<Metric, "value">[]> = {
   // Business-wide, including financial figures.
   owner: [
-    { key: "sales-today", label: "Today's sales", format: "inr", source: "billing" },
-    { key: "revenue-month", label: "Revenue this month", format: "inr", source: "billing" },
-    { key: "transactions-today", label: "Bills today", format: "count", source: "billing" },
-    { key: "products", label: "Products", format: "count", source: "inventory" },
-    { key: "stock", label: "Pairs in stock", format: "count", source: "inventory" },
-    { key: "low-stock", label: "Low-stock items", format: "count", source: "inventory" },
+    { key: "sales-today", label: "Net sales today", format: "inr" },
+    { key: "bills-today", label: "Bills today", format: "count" },
+    { key: "pairs-today", label: "Pairs sold today", format: "count" },
+    { key: "revenue-30", label: "Revenue, 30 days", format: "inr" },
+    { key: "stock", label: "Pairs in stock", format: "count" },
+    { key: "low-stock", label: "Low-stock items", format: "count" },
   ],
   // The current branch only.
   manager: [
-    { key: "sales-today", label: "Today's sales", format: "inr", source: "billing" },
-    { key: "transactions-today", label: "Bills today", format: "count", source: "billing" },
-    { key: "products", label: "Products", format: "count", source: "inventory" },
-    { key: "stock", label: "Pairs in stock", format: "count", source: "inventory" },
-    { key: "low-stock", label: "Low-stock items", format: "count", source: "inventory" },
+    { key: "sales-today", label: "Net sales today", format: "inr" },
+    { key: "bills-today", label: "Bills today", format: "count" },
+    { key: "pairs-today", label: "Pairs sold today", format: "count" },
+    { key: "stock", label: "Pairs in stock", format: "count" },
+    { key: "low-stock", label: "Low-stock items", format: "count" },
   ],
   // Operational only: no revenue or business-wide figures.
   staff: [
-    { key: "my-bills-today", label: "Your bills today", format: "count", source: "billing" },
-    { key: "returns-today", label: "Returns today", format: "count", source: "billing" },
-    { key: "low-stock", label: "Low-stock items", format: "count", source: "inventory" },
+    { key: "my-bills-today", label: "Your bills today", format: "count" },
+    { key: "my-returns-today", label: "Your returns today", format: "count" },
+    { key: "low-stock", label: "Low-stock items", format: "count" },
   ],
 };
+
+export type SalesOverview = { today: SalesFigures; month: SalesFigures };
+
+/** Today and the last 30 days within the dashboard's scope. Not loaded for roles without reports. */
+export async function loadSales(ctx: WorkspaceContext, today: string): Promise<SalesOverview | null> {
+  if (!can(ctx, "sales.all")) return null;
+  const { branchIds } = dashboardScope(ctx);
+  const [day, month] = await Promise.all([salesFigures(ctx, { from: today, to: today }, branchIds), salesFigures(ctx, { from: addDays(today, -29), to: today }, branchIds)]);
+  return { today: day, month };
+}
 
 export type InventoryHeadline = Awaited<ReturnType<typeof inventoryHeadline>>;
 
@@ -70,10 +77,19 @@ export async function loadInventoryHeadline(ctx: WorkspaceContext): Promise<Inve
   return inventoryHeadline(ctx, ids);
 }
 
-/** The headline figures for this role. Billing figures stay null until billing exists. */
-export function loadMetrics(ctx: WorkspaceContext, stock: InventoryHeadline | null): Metric[] {
-  const values: Record<string, number | undefined> = stock ? { products: stock.products, stock: stock.pairs, "low-stock": stock.low } : {};
-  return METRICS[ctx.role].map((m) => ({ ...m, value: values[m.key] ?? null }));
+/** The headline figures for this role. */
+export function metricsFor(ctx: WorkspaceContext, stock: InventoryHeadline | null, sales: SalesOverview | null, mine: { bills: number; returns: number } | null): Metric[] {
+  const values: Record<string, number | undefined> = {
+    stock: stock?.pairs,
+    "low-stock": stock?.low,
+    "sales-today": sales && sales.today.netPaise / 100,
+    "bills-today": sales?.today.bills,
+    "pairs-today": sales?.today.pairsSold,
+    "revenue-30": sales && sales.month.revenuePaise / 100,
+    "my-bills-today": mine?.bills,
+    "my-returns-today": mine?.returns,
+  } as Record<string, number | undefined>;
+  return METRICS[ctx.role].map((m) => ({ ...m, value: values[m.key] ?? 0 }));
 }
 
 /** The shop's time zone, for dates on the dashboard. */
@@ -121,8 +137,7 @@ export async function loadRecentActivity(ctx: WorkspaceContext, limit = 6): Prom
 export type Notification = { id: string; title: string; detail: string; href: string };
 
 /**
- * Things that need the member's attention, from data that exists today.
- * Stock and billing alerts join this list when those modules exist.
+ * Things that need the member's attention.
  */
 export async function loadNotifications(ctx: WorkspaceContext): Promise<Notification[]> {
   const items: Notification[] = [];
@@ -133,6 +148,15 @@ export async function loadNotifications(ctx: WorkspaceContext): Promise<Notifica
       title: "You are not assigned to a branch",
       detail: "Ask the shop owner to assign you to a branch.",
       href: base,
+    });
+  }
+  const approvals = await waitingApprovals(ctx);
+  if (approvals > 0) {
+    items.push({
+      id: "approvals",
+      title: `${approvals} ${approvals === 1 ? "discount is" : "discounts are"} waiting for approval`,
+      detail: "The bill is held until someone decides.",
+      href: `${base}/billing/held`,
     });
   }
   if (can(ctx, "invitations.manage")) {
@@ -159,18 +183,15 @@ export async function loadNotifications(ctx: WorkspaceContext): Promise<Notifica
   return items;
 }
 
-export type QuickAction = { key: string; label: string; href: string | null; icon: QuickActionIcon };
+export type QuickAction = { key: string; label: string; href: string; icon: QuickActionIcon };
 export type QuickActionIcon = "bill" | "return" | "product" | "stock" | "invite" | "branch" | "team" | "reports";
 
-/**
- * Shortcuts for this role. `href: null` marks an action whose module is not
- * built yet; it is shown as unavailable, never as a working link.
- */
-export function quickActionsFor(ctx: WorkspaceContext): QuickAction[] {
+/** Shortcuts for this role. Cashiers get returns only where the owner lets them take returns. */
+export function quickActionsFor(ctx: WorkspaceContext, takesReturns = true): QuickAction[] {
   const base = `/w/${ctx.shop.slug}`;
   const actions: QuickAction[] = [];
-  if (can(ctx, "billing.operate")) actions.push({ key: "bill", label: "New bill", href: null, icon: "bill" });
-  if (can(ctx, "returns.operate")) actions.push({ key: "return", label: "Process a return", href: null, icon: "return" });
+  if (can(ctx, "billing.operate")) actions.push({ key: "bill", label: "New bill", href: `${base}/billing`, icon: "bill" });
+  if (takesReturns && can(ctx, "returns.operate")) actions.push({ key: "return", label: "Process a return", href: `${base}/returns`, icon: "return" });
   if (can(ctx, "products.manage")) actions.push({ key: "product", label: "Add a product", href: `${base}/products/new`, icon: "product" });
   else if (can(ctx, "inventory.manage")) actions.push({ key: "stock", label: "Update stock", href: `${base}/inventory`, icon: "stock" });
   else if (can(ctx, "inventory.view")) actions.push({ key: "stock", label: "Check stock", href: `${base}/products`, icon: "stock" });
@@ -178,11 +199,4 @@ export function quickActionsFor(ctx: WorkspaceContext): QuickAction[] {
   if (can(ctx, "branches.manage")) actions.push({ key: "branch", label: "Add a branch", href: `${base}/branches`, icon: "branch" });
   else if (can(ctx, "members.view")) actions.push({ key: "team", label: "View your team", href: `${base}/team`, icon: "team" });
   return actions;
-}
-
-/** The last `days` calendar days in the shop's time zone, oldest first, for chart axes. */
-export function recentDays(timeZone: string, days = 7) {
-  const fmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", timeZone });
-  const now = Date.now();
-  return Array.from({ length: days }, (_, i) => fmt.format(new Date(now - (days - 1 - i) * 864e5)));
 }
