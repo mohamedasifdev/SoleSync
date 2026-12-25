@@ -325,4 +325,41 @@ Sales, returns and money entries cannot be edited or deleted; corrections are ne
 | Cancel a bill, daily summary, customer totals | yes | yes | no |
 | Cost and gross profit, billing settings | yes | no | no |
 
-Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. Printing, PDF, sharing, barcode scanning and offline billing are not part of this phase.
+Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. Barcode label printing and offline billing are not part of this phase.
+
+## Invoices & receipts (Phase 8.1)
+
+Every bill, return, exchange and cancellation can be printed (58 mm, 80 mm, A4), downloaded as a PDF, emailed, sent through WhatsApp or opened by the customer with a QR code. Settings: `/w/[slug]/billing/receipts` (owner). Code: `src/lib/receipts`, `src/components/receipts`, `src/models/Receipts.ts`, `src/app/actions/receipts.ts`, `src/app/r/[token]`.
+
+**One document, three drawings.** `model.ts` turns a saved sale or return into a document: titles, rows and amounts exactly as they were saved. Nothing is recalculated from today's products or GST rates, and costs, profit and internal notes are never read into it. `html.ts` draws it for printing and previews, `pdf.ts` draws it with PDFKit, and `/r/[token]` shows it to the customer. Printing or sharing never writes to sales, stock or money; it only adds a line to `ReceiptDelivery`.
+
+**Printing** uses the browser's print window.
+- Install the printer in Windows, macOS or Android with its own driver, and choose the 58 mm or 80 mm roll as its paper size.
+- In the print window choose that printer, 100% scale, no margins, no headers and footers. The browser remembers this.
+- The page is as long as the bill, so a roll has no blank tail. Whether the paper is cut is a setting of the printer's driver.
+- On phones and tablets the bill opens in its own tab, because they cannot print a part of a page.
+- A browser cannot print silently, open a cash drawer or talk to a Bluetooth printer directly. A small native helper (ESC/POS over USB, Bluetooth or the network) could add this later; `ReceiptDoc` is the input it would need.
+
+**Customer links**
+- The address ends in 192 random-looking bits: an HMAC of the link's id and a random value, made with `AUTH_SECRET`. The database keeps only a SHA-256 hash of it, so a copy of the database opens no bills.
+- Anyone who has the link can open that one bill until it expires (30 days to 1 year) or an owner or manager turns it off or replaces it. It shows nothing else of the shop.
+- The pages are not indexed, not cached and send no referrer. Opening them is rate limited by address.
+- `APP_URL` must be the public `https` address in production. Otherwise bills print without a QR code, and messages carry no link.
+- The token is part of the address, so it appears in the hosting provider's request logs. Keep those private.
+
+**WhatsApp** opens a chat with the message typed in; a person presses send. On phones that support it, the PDF itself can be shared. SoleSync cannot know whether a message was sent, and says so.
+
+**Email** goes through the same Nodemailer account as other emails, with the A4 PDF attached. "Accepted" means that the mail server took it, not that it reached the inbox. A second press never sends twice; each address gets at most 5 bills an hour. Gmail also limits how many emails an account can send in a day.
+
+**GST particulars.** Titles, HSN, taxable value, tax split, place of supply and GSTIN cannot be switched off. A bill that lacks a particular shows a notice to staff. The line for a signature is only on A4, so give business customers the A4 invoice. SoleSync does not register e-invoices (no IRN or signed QR code): the QR code opens the bill.
+
+**Fonts.** `assets/fonts` (Plus Jakarta Sans, Noto Sans Tamil, SIL Open Font License) is embedded in PDFs. Text in other scripts, such as Hindi, is not covered.
+
+| | Owner | Manager (own branches) | Cashier (own bills) |
+| --- | --- | --- | --- |
+| Print, PDF, WhatsApp, email, QR | yes | yes | yes |
+| Turn off or replace a customer link | yes | yes | no |
+| See what was printed and shared | yes | yes | no |
+| Invoice settings | yes | no | no |
+
+Platform administrators have no access to a shop's bills.

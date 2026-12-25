@@ -8,8 +8,25 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   env: { SOLESYNC_BUILD: buildVersion },
+  // Reads its own data files at run time, so it must not be bundled.
+  serverExternalPackages: ["pdfkit"],
+  // Fonts drawn into PDFs, read from disk by src/lib/receipts/pdf.ts.
+  outputFileTracingIncludes: { "/**": ["./assets/fonts/*.ttf"] },
   async headers() {
     return [
+      {
+        // Customers' bills: listed by no search engine, and their address passed to no other site.
+        source: "/r/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+        ],
+      },
+      {
+        source: "/fonts/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       {
         source: "/sw.js",
         headers: [

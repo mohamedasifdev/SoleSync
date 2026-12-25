@@ -31,7 +31,9 @@ export type AuditAction =
   | "purchase.recorded"
   | "sale.recorded"
   | "customer.changed"
-  | "billing.settings_changed";
+  | "billing.settings_changed"
+  | "receipt.settings_changed"
+  | "receipt.link_changed";
 
 /**
  * Records a change. Auditing must never undo the change it describes, so a

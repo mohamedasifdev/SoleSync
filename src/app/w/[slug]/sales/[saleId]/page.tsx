@@ -5,12 +5,17 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/inventory/layout";
 import { Card, DataTable, DocLink, Facts, ItemName } from "@/components/purchases/shared";
 import { Shell } from "@/components/purchases/Shell";
+import { DeliveryHistory } from "@/components/receipts/DeliveryHistory";
+import { ReceiptDialog } from "@/components/receipts/ReceiptDialog";
 import { CancelSale } from "@/components/sales/CancelSale";
 import { BillTotals, SalePill, methodsText, when } from "@/components/sales/shared";
 import { primarySmall, secondarySmall } from "@/components/workspace/styles";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { formatPaise, sizeSystemLabel } from "@/lib/inventory/constants";
 import { can, requireWorkspace } from "@/lib/rbac/context";
+import { listDeliveries } from "@/lib/receipts/deliveries";
+import { receiptDefaults } from "@/lib/receipts/documents";
+import { missingParticulars } from "@/lib/receipts/model";
 import { DOCUMENT_LABELS, payLabel } from "@/lib/sales/constants";
 import { saleDetail } from "@/lib/sales/queries";
 
@@ -27,8 +32,10 @@ export default function SalePage(props: PageProps<"/w/[slug]/sales/[saleId]">) {
 async function SaleDetail({ params }: PageProps<"/w/[slug]/sales/[saleId]">) {
   const { slug, saleId } = await params;
   const { ctx } = await requireWorkspace(slug, "sales.view");
-  const [data, timeZone] = await Promise.all([saleDetail(ctx, saleId), shopTimeZone(ctx)]);
+  const [data, timeZone, receipt] = await Promise.all([saleDetail(ctx, saleId), shopTimeZone(ctx), receiptDefaults(ctx)]);
   if (!data) notFound();
+  const history = can(ctx, "receipts.history") ? await listDeliveries(ctx.shop.id, data.sale._id) : null;
+  const missing = missingParticulars(data.sale);
   const { sale: s, returns, returnsAllowed } = data;
   const base = `/w/${ctx.shop.slug}`;
   const open = s.status === "completed" || s.status === "part_returned";
@@ -50,6 +57,7 @@ async function SaleDetail({ params }: PageProps<"/w/[slug]/sales/[saleId]">) {
         }
         actions={
           <>
+            <ReceiptDialog target={{ slug: ctx.shop.slug, kind: "sale", id: s._id }} number={s.number} defaults={receipt} />
             {cancellable && (
               <CancelSale
                 slug={ctx.shop.slug}
@@ -83,6 +91,11 @@ async function SaleDetail({ params }: PageProps<"/w/[slug]/sales/[saleId]">) {
                 {s.exchangeOf.saleNumber}
               </Link>
               .
+            </p>
+          )}
+          {missing.length > 0 && (
+            <p className="rounded-2xl bg-warning-soft px-5 py-3 text-sm text-ink">
+              GST rules ask for {missing.join(", and ")}, which {missing.length > 1 ? "were" : "was"} not recorded when this bill was made. A saved bill cannot be changed; add the details before the next one.
             </p>
           )}
           <Card title="Items" flush>
@@ -153,6 +166,7 @@ async function SaleDetail({ params }: PageProps<"/w/[slug]/sales/[saleId]">) {
               ]}
             />
           </Card>
+          {history && <DeliveryHistory rows={history} timeZone={timeZone} />}
           {profit && (
             <Card title="Cost and gross profit">
               {known.length ? (

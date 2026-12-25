@@ -7,9 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { completeSaleAction, holdBillAction, type SaleResult } from "@/app/actions/sales";
 import { Dialog, Thumb, newRequestKey } from "@/components/inventory/kit";
 import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
+import { ReceiptActions, type ReceiptDefaults } from "@/components/receipts/ReceiptActions";
 import { cn } from "@/lib/cn";
 import { formatPaise, paiseToInput, rupeesToPaise } from "@/lib/inventory/constants";
-import { supplyTypeOf } from "@/lib/sales/constants";
+import { payLabel, supplyTypeOf } from "@/lib/sales/constants";
 import { NO_DISCOUNT, effectiveDiscountBp, priceSale, type Discount, type SaleTotals } from "@/lib/sales/pricing";
 import type { Catalogue as CatalogueData, CounterProduct, CounterSetup, CounterVariant } from "@/lib/sales/queries";
 import { INDIAN_STATES } from "@/lib/shop/constants";
@@ -31,6 +32,7 @@ export function Counter({
   initial,
   held,
   heldCount,
+  receipt,
 }: {
   slug: string;
   branch: { id: string; name: string };
@@ -40,6 +42,7 @@ export function Counter({
   initial: CatalogueData;
   held: { cart: CounterCart; label: string; version: string } | null;
   heldCount: number;
+  receipt: ReceiptDefaults;
 }) {
   const router = useRouter();
   const [cart, setCart] = useState<CounterCart>(EMPTY_CART);
@@ -384,6 +387,7 @@ export function Counter({
           setPanel(null);
           onRefused(r);
         }}
+        receipt={receipt}
         onSold={reset}
         onNew={() => {
           setPanel(null);
@@ -642,9 +646,9 @@ function HoldDialog({ slug, open, onClose, cart, branchId, label: initialLabel, 
   );
 }
 
-type Sold = { id: string; number: string; totalPaise: number; changePaise: number; pairs: number };
+type Sold = { id: string; number: string; totalPaise: number; changePaise: number; pairs: number; paidBy: string };
 
-function PayDialog({ slug, open, cart, branchId, totals, requestKey, onClose, onRefused, onSold, onNew }: { slug: string; open: boolean; cart: CounterCart; branchId: string; totals: SaleTotals; requestKey: string; onClose: () => void; onRefused: (r: SaleResult) => void; onSold: () => void; onNew: () => void }) {
+function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, onClose, onRefused, onSold, onNew }: { receipt: ReceiptDefaults; slug: string; open: boolean; cart: CounterCart; branchId: string; totals: SaleTotals; requestKey: string; onClose: () => void; onRefused: (r: SaleResult) => void; onSold: () => void; onNew: () => void }) {
   const [draft, setDraft] = useState(newPayment);
   const [sold, setSold] = useState<Sold | null>(null);
   const [pending, setPending] = useState(false);
@@ -672,7 +676,7 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, onClose, on
     try {
       const r = await completeSaleAction(slug, { requestKey, branchId, heldBillId: cart.heldId, cart: cartInput(cart), payments: due === 0 ? [] : read.payload, confirmed: draft.confirmed, expectedTotalPaise: due });
       if (r.ok) {
-        setSold({ id: r.id!, number: r.number!, totalPaise: due, changePaise: read.change, pairs: totals.quantity });
+        setSold({ id: r.id!, number: r.number!, totalPaise: due, changePaise: read.change, pairs: totals.quantity, paidBy: due === 0 ? "" : [...new Set(read.payload.map((p) => payLabel(p.method)))].join(" + ") });
         setDraft(newPayment());
         onSold();
       } else if (r.code) {
@@ -696,13 +700,16 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, onClose, on
             <p className="mt-3 text-sm text-white/75">
               Bill {sold.number}, {pairs(sold.pairs)}
               {sold.changePaise > 0 ? `, ${formatPaise(sold.totalPaise)}` : ""}
+              {sold.paidBy && `, paid by ${sold.paidBy}`}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          {/* The sale is saved. Nothing below can undo it, and nothing is sent until someone taps it. */}
+          <ReceiptActions target={{ slug, kind: "sale", id: sold.id }} defaults={receipt} focusFirst={receipt.action !== "none"} />
+          <div className="grid grid-cols-2 gap-2 border-t border-line pt-5">
             <Link href={`/w/${slug}/sales/${sold.id}`} className={cn(secondarySmall, "h-12 text-base")}>
               View bill
             </Link>
-            <button type="button" autoFocus onClick={close} className={cn(primarySmall, "h-12 text-base")}>
+            <button type="button" autoFocus={receipt.action === "none"} onClick={close} className={cn(primarySmall, "h-12 text-base")}>
               New bill
             </button>
           </div>

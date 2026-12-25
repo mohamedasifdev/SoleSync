@@ -5,12 +5,14 @@ import { FilterForm } from "@/components/inventory/FilterForm";
 import { Empty, PageHeader, Pagination } from "@/components/inventory/layout";
 import { Card, DataTable, DocLink } from "@/components/purchases/shared";
 import { Shell, pageHref } from "@/components/purchases/Shell";
+import { ReceiptDialog } from "@/components/receipts/ReceiptDialog";
 import { SalePill, methodsText, when } from "@/components/sales/shared";
 import { inputClass, primarySmall, secondarySmall } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { formatPaise } from "@/lib/inventory/constants";
 import { can, requireWorkspace } from "@/lib/rbac/context";
+import { receiptDefaults } from "@/lib/receipts/documents";
 import { PAY_METHODS, SALE_STATUSES } from "@/lib/sales/constants";
 import { cashierOptions, listSales, type SaleRow } from "@/lib/sales/queries";
 import { first } from "@/lib/search-params";
@@ -38,7 +40,7 @@ async function Sales({ params, searchParams }: PageProps<"/w/[slug]/sales">) {
   const sp = await searchParams;
   const all = can(ctx, "sales.all");
   const query = { q: first(sp.q), from: first(sp.from), to: first(sp.to), branch: first(sp.branch), cashier: first(sp.cashier), method: first(sp.method), status: first(sp.status), sort: first(sp.sort) };
-  const [list, cashiers, timeZone] = await Promise.all([listSales(ctx, { ...query, page: Number(first(sp.page)) }), cashierOptions(ctx), shopTimeZone(ctx)]);
+  const [receipt, list, cashiers, timeZone] = await Promise.all([receiptDefaults(ctx), listSales(ctx, { ...query, page: Number(first(sp.page)) }), cashierOptions(ctx), shopTimeZone(ctx)]);
   const base = `/w/${ctx.shop.slug}/sales`;
   const filtered = Object.values(query).some(Boolean);
   const manyBranches = ctx.branches.length > 1;
@@ -117,6 +119,7 @@ async function Sales({ params, searchParams }: PageProps<"/w/[slug]/sales">) {
                 { head: "Paid by", cell: (s) => methodsText(s.payments) },
                 { head: "Total", align: "right" as const, cell: (s) => <span className="font-semibold text-ink">{formatPaise(s.totals.totalPaise)}</span> },
                 { head: "Status", cell: (s) => <SalePill kind={s.status} /> },
+                { head: "Print or share", cell: (s) => <ReceiptDialog compact target={{ slug: ctx.shop.slug, kind: "sale", id: s._id }} number={s.number} defaults={receipt} /> },
               ]}
             />
           )}

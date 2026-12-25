@@ -20,6 +20,12 @@ export const RULES = {
   // Per IP, and per invited email (the "email" key) so one address cannot be flooded.
   invite: { ip: { limit: 30, windowMs: 60 * 60_000 }, email: { limit: 5, windowMs: 60 * 60_000 } },
   "accept-invite": { ip: { limit: 20, windowMs: 15 * 60_000 } },
+  // Bills to customers: per counter's IP, and per recipient so one address cannot be flooded.
+  "receipt-email": { ip: { limit: 60, windowMs: 60 * 60_000 }, email: { limit: 5, windowMs: 60 * 60_000 } },
+  "receipt-file": { ip: { limit: 300, windowMs: 60 * 60_000 } },
+  // Customers' links, which need no sign-in. Generous, as many customers can share a mobile network's IP.
+  "receipt-view": { ip: { limit: 120, windowMs: 10 * 60_000 } },
+  "receipt-download": { ip: { limit: 40, windowMs: 10 * 60_000 } },
 } satisfies Record<string, { ip: Rule; email?: Rule }>;
 
 export type RateLimitAction = keyof typeof RULES;

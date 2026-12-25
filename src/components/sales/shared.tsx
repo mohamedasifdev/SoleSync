@@ -69,6 +69,6 @@ export function billingTabs(slug: string, held: number, owner: boolean) {
   return [
     { key: "counter", label: "New bill", href: base },
     { key: "held", label: held ? `Held bills (${held})` : "Held bills", href: `${base}/held` },
-    ...(owner ? [{ key: "settings", label: "Billing settings", href: `${base}/settings` }] : []),
+    ...(owner ? [{ key: "settings", label: "Billing settings", href: `${base}/settings` }, { key: "receipts", label: "Invoices and receipts", href: `${base}/receipts` }] : []),
   ];
 }
