@@ -7,6 +7,7 @@ import { signature, type CounterCart } from "@/components/sales/cart";
 import { billingTabs } from "@/components/sales/shared";
 import { catalogOptions } from "@/lib/inventory/catalog";
 import { can, requireWorkspace, type WorkspaceContext } from "@/lib/rbac/context";
+import { receiptDefaults } from "@/lib/receipts/documents";
 import { findHeld } from "@/lib/sales/billing";
 import { customerSnapshot } from "@/lib/sales/common";
 import { counterCatalogue, counterSetup, listHeld } from "@/lib/sales/queries";
@@ -36,7 +37,7 @@ async function Billing({ params, searchParams }: PageProps<"/w/[slug]/billing">)
     );
   }
   const heldId = first((await searchParams).held);
-  const [setup, options, initial, waiting, held] = await Promise.all([counterSetup(ctx), catalogOptions(ctx), counterCatalogue(ctx, { branchId: branch.id }), listHeld(ctx, branch.id), heldId ? loadHeld(ctx, heldId, branch.id) : null]);
+  const [receipt, setup, options, initial, waiting, held] = await Promise.all([receiptDefaults(ctx), counterSetup(ctx), catalogOptions(ctx), counterCatalogue(ctx, { branchId: branch.id }), listHeld(ctx, branch.id), heldId ? loadHeld(ctx, heldId, branch.id) : null]);
   return (
     <>
       <div className="lg:flex lg:items-end lg:justify-between lg:gap-6">
@@ -54,6 +55,7 @@ async function Billing({ params, searchParams }: PageProps<"/w/[slug]/billing">)
         initial={initial}
         held={held}
         heldCount={waiting.length}
+        receipt={receipt}
       />
     </>
   );

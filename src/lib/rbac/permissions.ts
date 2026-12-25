@@ -60,6 +60,9 @@ export const PERMISSIONS = {
   "sales.all": "View every bill at your branches",
   "sales.cancel": "Cancel bills",
   "sales.profit": "See cost and gross profit of sales",
+  "receipts.share": "Print, download and share bills you can open",
+  "receipts.links": "Revoke and replace customers' bill links",
+  "receipts.history": "See how bills were printed and shared",
   "customers.manage": "Add, edit and look up customers",
   "customers.totals": "See how much customers have bought",
 } as const;
@@ -87,10 +90,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "sales.view",
     "sales.all",
     "sales.cancel",
+    "receipts.share",
+    "receipts.links",
+    "receipts.history",
     "customers.manage",
     "customers.totals",
   ],
-  staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate", "sales.view", "customers.manage"],
+  staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage"],
 };
 
 export function hasPermission(role: Role, permission: Permission) {

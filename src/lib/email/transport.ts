@@ -5,13 +5,25 @@ import nodemailer, { type Transporter } from "nodemailer";
 /**
  * The one place SoleSync sends email: Nodemailer over authenticated SMTP
  * (Gmail with an App Password by default). Every message goes out from the
- * same identity ("SoleSync" <account>), as multipart text + HTML, over TLS.
+ * same address, as multipart text + HTML, over TLS. The sender's name is
+ * "SoleSync"; bills sent to customers name the shop too.
  *
  * Credentials come from server-only environment variables and never appear
  * in logs: diagnostics carry an error class, SMTP code and a masked address.
  */
 
-export type EmailMessage = { to: string; subject: string; html: string; text: string };
+export type EmailMessage = {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  /** Shown as the sender's name instead of "SoleSync". The address never changes. */
+  fromName?: string;
+  replyTo?: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+  /** The caller keeps its own record of what was sent, so an identical message may go again. */
+  allowRepeat?: boolean;
+};
 
 /** "sent": accepted by the SMTP server. "printed": development without SMTP, shown in the server console. */
 export type SendResult = { status: "sent"; messageId: string } | { status: "printed" };
@@ -105,12 +117,13 @@ function classify(error: unknown): EmailError {
   if (["ECONNECTION", "ETIMEDOUT", "ESOCKET", "EDNS", "ECONNREFUSED", "ECONNRESET", "ETLS", "EPROTOCOL"].includes(code)) {
     return new EmailError("connection", "Could not connect to the email server.");
   }
-  if (code === "EENVELOPE" || (status >= 550 && status < 560)) {
-    return new EmailError("rejected", "The email server refused the recipient address.");
-  }
+  // Before EENVELOPE, which Nodemailer also uses when a recipient is only refused for now.
   if (status >= 400 && status < 500) {
     // Gmail answers 421/450/451/454 when it is busy or a sending limit is reached.
     return new EmailError("temporary", "The email server is temporarily refusing messages.");
+  }
+  if (code === "EENVELOPE" || (status >= 550 && status < 560)) {
+    return new EmailError("rejected", "The email server refused the recipient address.");
   }
   return new EmailError("unknown", "The email could not be sent.");
 }
@@ -129,7 +142,7 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   for (const [key, entry] of recent) if (now - entry.at > DUPLICATE_WINDOW_MS) recent.delete(key);
 
   const key = fingerprint(message);
-  const previous = recent.get(key);
+  const previous = message.allowRepeat ? undefined : recent.get(key);
   if (previous) {
     console.info(`[email] duplicate suppressed to=${maskAddress(message.to)} subject="${message.subject}"`);
     return previous.result;
@@ -150,13 +163,15 @@ async function deliver(message: EmailMessage): Promise<SendResult> {
       throw new EmailError("not_configured", "Email is not configured on this server.");
     }
     // Development fallback: show the email so flows can be tested locally. Not a delivery.
-    console.info(`\n[email] SMTP not configured: printed instead of sent (development only)\n[email] To: ${message.to}\n[email] Subject: ${message.subject}\n${message.text}\n`);
+    console.info(`\n[email] SMTP not configured: printed instead of sent (development only)\n[email] To: ${message.to}\n[email] Subject: ${message.subject}\n${message.text}${message.attachments?.map((a) => `\n[email] Attached: ${a.filename} (${a.content.length} bytes)`).join("") ?? ""}\n`);
     return { status: "printed" };
   }
 
   try {
     const info = await transporterFor(config).sendMail({
-      from: { name: "SoleSync", address: config.from },
+      from: { name: message.fromName ?? "SoleSync", address: config.from },
+      ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+      ...(message.attachments ? { attachments: message.attachments } : {}),
       to: message.to,
       subject: message.subject,
       text: message.text,

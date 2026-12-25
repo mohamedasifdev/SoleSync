@@ -3,10 +3,14 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/inventory/layout";
 import { Card, DataTable, DocLink, Facts, ItemName } from "@/components/purchases/shared";
 import { Shell } from "@/components/purchases/Shell";
+import { DeliveryHistory } from "@/components/receipts/DeliveryHistory";
+import { ReceiptDialog } from "@/components/receipts/ReceiptDialog";
 import { SalePill, when } from "@/components/sales/shared";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { formatPaise } from "@/lib/inventory/constants";
-import { requireWorkspace } from "@/lib/rbac/context";
+import { can, requireWorkspace } from "@/lib/rbac/context";
+import { listDeliveries } from "@/lib/receipts/deliveries";
+import { receiptDefaults } from "@/lib/receipts/documents";
 import { CANCEL_CONDITIONS, RETURN_REASONS, labelIn, payLabel } from "@/lib/sales/constants";
 import { returnDetail } from "@/lib/sales/queries";
 
@@ -23,8 +27,9 @@ export default function ReturnPage(props: PageProps<"/w/[slug]/returns/[returnId
 async function Detail({ params }: PageProps<"/w/[slug]/returns/[returnId]">) {
   const { slug, returnId } = await params;
   const { ctx } = await requireWorkspace(slug, "returns.operate");
-  const [r, timeZone] = await Promise.all([returnDetail(ctx, returnId), shopTimeZone(ctx)]);
+  const [r, timeZone, receipt] = await Promise.all([returnDetail(ctx, returnId), shopTimeZone(ctx), receiptDefaults(ctx)]);
   if (!r) notFound();
+  const history = can(ctx, "receipts.history") ? await listDeliveries(ctx.shop.id, r._id) : null;
   const base = `/w/${ctx.shop.slug}`;
   const t = r.totals;
   const x = r.exchange;
@@ -40,6 +45,7 @@ async function Detail({ params }: PageProps<"/w/[slug]/returns/[returnId]">) {
             {when(r.createdAt, timeZone)}, {r.branchName}
           </span>
         }
+        actions={<ReceiptDialog target={{ slug: ctx.shop.slug, kind: "return", id: r._id }} number={r.number} defaults={receipt} />}
       />
       <div className="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card title={r.kind === "cancellation" ? "Goods on the cancelled bill" : "Goods brought back"} flush>
@@ -82,6 +88,7 @@ async function Detail({ params }: PageProps<"/w/[slug]/returns/[returnId]">) {
               ]}
             />
           </Card>
+          {history && <DeliveryHistory rows={history} timeZone={timeZone} />}
         </div>
       </div>
     </>
