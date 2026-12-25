@@ -61,6 +61,8 @@
   --animate-float-shadow: float-shadow 6s ease-in-out infinite;
   --animate-spin-slow: spin 24s linear infinite;
   --animate-sweep: sweep 7s ease-in-out infinite;
+  --animate-hover: hover 5s ease-in-out infinite;
+  --animate-hover-shadow: hover-shadow 5s ease-in-out infinite;
   --animate-signal: signal 2.4s ease-in-out infinite;
   --animate-beam: beam 2.4s ease-in-out infinite;
   --animate-scan-line: scan-line 1.2s ease-in-out infinite alternate;
@@ -83,6 +85,27 @@
     50% {
       transform: scaleX(0.82);
       opacity: 0.28;
+    }
+  }
+  /* The SoleScan scanner hanging in the air, and its shadow on the counter */
+  @keyframes hover {
+    0%,
+    100% {
+      transform: translateY(0) rotate(0deg);
+    }
+    50% {
+      transform: translateY(-14px) rotate(-1.5deg);
+    }
+  }
+  @keyframes hover-shadow {
+    0%,
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    50% {
+      transform: scale(0.82);
+      opacity: 0.6;
     }
   }
   /* SoleScan overlay. Each ends on its resting frame, so reduced motion

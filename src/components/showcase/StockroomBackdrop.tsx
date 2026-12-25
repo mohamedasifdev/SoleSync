@@ -129,7 +129,7 @@ export function StockroomBackdrop({ className }: { className?: string }) {
       {/* Counter, with the scanner's shadow on it */}
       <rect x={LEFT} y="1760" width={WIDTH} height="1400" fill="url(#stockroom-counter)" />
       <rect x={LEFT} y="1754" width={WIDTH} height="12" fill="#fff" />
-      <ellipse cx="640" cy="2000" rx="620" ry="120" fill="url(#stockroom-shadow)" />
+      <ellipse cx="640" cy="2000" rx="620" ry="120" fill="url(#stockroom-shadow)" className="origin-center animate-hover-shadow [transform-box:fill-box]" />
     </svg>
   );
 }
