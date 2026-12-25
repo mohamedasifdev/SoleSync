@@ -450,13 +450,6 @@ html.ss-splash .launch-splash {
   opacity: 1;
 }
 
-/* ---------- Custom cursor ----------
-   Applied by Cursor.tsx only for mouse pointers without reduced motion. */
-.custom-cursor,
-.custom-cursor * {
-  cursor: none !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .card-hover:hover {
     translate: none;

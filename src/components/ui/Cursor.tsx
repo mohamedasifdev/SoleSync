@@ -1,22 +1,22 @@
 "use client";
 
 import gsap from "gsap";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import TargetCursor from "./TargetCursor";
 
 const INTERACTIVE = "a, button, [role='tab'], [role='radio'], [data-cursor]";
 const QUERY = "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 
 /**
- * A dot that tracks the pointer and a ring that trails it. The ring grows
- * over links and buttons and tightens on press. It also drives two hover
- * effects: [data-magnetic] elements lean toward the pointer, and
- * [data-spotlight] cards get --mx/--my for a glow that follows it.
+ * The site's cursor: a dot inside slowly turning brackets, which lock onto
+ * links and buttons. Mint 600 stays readable on the light canvas and on the
+ * dark forest sections. It also drives two hover effects: [data-magnetic]
+ * elements lean toward the pointer, and [data-spotlight] cards get --mx/--my
+ * for a glow that follows it.
  * Only on mouse-type pointers without reduced motion; touch keeps the
  * native behaviour.
  */
 export function Cursor() {
-  const dot = useRef<HTMLDivElement>(null);
-  const ring = useRef<HTMLDivElement>(null);
   const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
@@ -70,68 +70,18 @@ export function Cursor() {
     };
   }, []);
 
-  useEffect(() => {
-    const d = dot.current;
-    const r = ring.current;
-    if (!enabled || !d || !r) return;
-    const root = document.documentElement;
-    root.classList.add("custom-cursor");
-
-    const dx = gsap.quickTo(d, "x", { duration: 0.12, ease: "power3.out" });
-    const dy = gsap.quickTo(d, "y", { duration: 0.12, ease: "power3.out" });
-    const rx = gsap.quickTo(r, "x", { duration: 0.5, ease: "power3.out" });
-    const ry = gsap.quickTo(r, "y", { duration: 0.5, ease: "power3.out" });
-    let hovering = false;
-    let visible = false;
-
-    const show = (on: boolean) => {
-      if (on === visible) return;
-      visible = on;
-      gsap.to([d, r], { opacity: on ? 1 : 0, duration: 0.25 });
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      if (!visible) {
-        gsap.set([d, r], { x: e.clientX, y: e.clientY });
-      }
-      show(true);
-      dx(e.clientX);
-      dy(e.clientY);
-      rx(e.clientX);
-      ry(e.clientY);
-      const over = e.target instanceof Element && e.target.closest(INTERACTIVE) !== null;
-      if (over !== hovering) {
-        hovering = over;
-        gsap.to(r, { scale: over ? 1.9 : 1, backgroundColor: over ? "rgb(95 207 152 / 0.18)" : "rgb(95 207 152 / 0)", duration: 0.35, ease: "power3.out" });
-        gsap.to(d, { scale: over ? 0 : 1, duration: 0.25 });
-      }
-    };
-    const onDown = () => gsap.to(r, { scale: hovering ? 1.5 : 0.7, duration: 0.2 });
-    const onUp = () => gsap.to(r, { scale: hovering ? 1.9 : 1, duration: 0.35, ease: "back.out(2)" });
-    const onLeave = () => show(false);
-
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointerup", onUp);
-    root.addEventListener("pointerleave", onLeave);
-    return () => {
-      root.classList.remove("custom-cursor");
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointerup", onUp);
-      root.removeEventListener("pointerleave", onLeave);
-      gsap.killTweensOf([d, r]);
-    };
-  }, [enabled]);
-
   if (!enabled) return null;
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-100">
-      <div
-        ref={ring}
-        className="absolute -top-5 -left-5 size-10 rounded-full border-2 border-mint-500 opacity-0"
-      />
-      <div ref={dot} className="absolute -top-1 -left-1 size-2 rounded-full bg-mint-500 opacity-0" />
-    </div>
+    <TargetCursor
+      targetSelector={INTERACTIVE}
+      cursorColor="var(--color-mint-600)"
+      blendMode="normal"
+      spinDuration={4}
+      size={32}
+      cornerSize={11}
+      thickness={3}
+      padding={5}
+      dotSize={6}
+    />
   );
 }
