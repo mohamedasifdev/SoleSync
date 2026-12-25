@@ -58,6 +58,12 @@ export function describeActivity(a: AuditRow) {
       return `${String(a.details?.change ?? "changed")} supplier ${t}`;
     case "purchase.recorded":
       return `${String(a.details?.change ?? "recorded")} ${t}`;
+    case "sale.recorded":
+      return `${String(a.details?.change ?? "recorded")} ${t}`;
+    case "customer.changed":
+      return `${String(a.details?.change ?? "changed")} customer ${t}`;
+    case "billing.settings_changed":
+      return "changed the billing settings";
     default:
       return a.action;
   }

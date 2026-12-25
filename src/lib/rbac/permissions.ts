@@ -56,6 +56,12 @@ export const PERMISSIONS = {
   "purchases.finance": "Record invoices, payments, returns and supplier ledgers",
   "billing.operate": "Create bills",
   "returns.operate": "Process returns",
+  "sales.view": "View your own bills",
+  "sales.all": "View every bill at your branches",
+  "sales.cancel": "Cancel bills",
+  "sales.profit": "See cost and gross profit of sales",
+  "customers.manage": "Add, edit and look up customers",
+  "customers.totals": "See how much customers have bought",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -78,8 +84,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "purchases.receive",
     "billing.operate",
     "returns.operate",
+    "sales.view",
+    "sales.all",
+    "sales.cancel",
+    "customers.manage",
+    "customers.totals",
   ],
-  staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate"],
+  staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate", "sales.view", "customers.manage"],
 };
 
 export function hasPermission(role: Role, permission: Permission) {

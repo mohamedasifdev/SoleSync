@@ -72,7 +72,7 @@ export function apportion(amount: number, weights: number[]) {
   return shares;
 }
 
-function tax(amount: number, rate: number, mode: TaxMode, supply: SupplyType) {
+export function splitTax(amount: number, rate: number, mode: TaxMode, supply: SupplyType) {
   let taxable = amount;
   let gst = 0;
   if (supply !== "none" && rate > 0) {
@@ -98,7 +98,7 @@ export function priceDocument(input: PricingInput): { lines: PricedLine[]; total
   const shares = apportion(Math.min(input.invoiceDiscountPaise, netTotal), nets);
   const lines = input.lines.map((l, i) => {
     const gross = l.quantity * l.unitCostPaise;
-    const t = tax(nets[i] - shares[i], l.gstRate, input.taxMode, input.supplyType);
+    const t = splitTax(nets[i] - shares[i], l.gstRate, input.taxMode, input.supplyType);
     return {
       grossPaise: gross,
       discountPaise: gross - nets[i],
@@ -110,7 +110,7 @@ export function priceDocument(input: PricingInput): { lines: PricedLine[]; total
       totalPaise: t.total,
     };
   });
-  const charges = tax(input.chargesPaise, input.chargesGstRate, input.taxMode, input.supplyType);
+  const charges = splitTax(input.chargesPaise, input.chargesGstRate, input.taxMode, input.supplyType);
   const sum = (k: keyof PricedLine) => lines.reduce((s, l) => s + l[k], 0);
   const beforeRound = sum("totalPaise") + charges.total;
   const total = input.roundOff ? Math.round(beforeRound / 100) * 100 : beforeRound;

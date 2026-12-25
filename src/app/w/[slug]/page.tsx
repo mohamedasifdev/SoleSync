@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Building2, CheckCircle2, PackageSearch, ReceiptText, TrendingUp, TriangleAlert } from "lucide-react";
+import { Building2, CheckCircle2, PackageSearch, ReceiptText, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PanelBoundary } from "@/components/workspace/dashboard/PanelBoundary";
@@ -12,7 +12,6 @@ import {
   Panel,
   PanelSkeleton,
   QuickActions,
-  SalesChartEmpty,
   TeamSummaryView,
 } from "@/components/workspace/dashboard/parts";
 import { RoleBadge } from "@/components/workspace/ui";
@@ -21,15 +20,22 @@ import {
   dashboardScope,
   loadBranchOverview,
   loadInventoryHeadline,
-  loadMetrics,
+  loadSales,
+  metricsFor,
   loadRecentActivity,
   loadTeamSummary,
   quickActionsFor,
-  recentDays,
   shopTimeZone,
   type InventoryHeadline,
+  type SalesOverview,
 } from "@/lib/dashboard/data";
 import { formatPaise } from "@/lib/inventory/constants";
+import { DayChart } from "@/components/sales/DayChart";
+import { MethodList, RankList, SalesStatement } from "@/components/sales/figures";
+import { SalePill, when } from "@/components/sales/shared";
+import { todayIn } from "@/lib/purchases/constants";
+import { billingSetup, mayTakeReturns } from "@/lib/sales/common";
+import { myDay, recentSales, salesFigures } from "@/lib/sales/queries";
 import { purchaseHeadline } from "@/lib/purchases/queries";
 import { can, requireWorkspace, type WorkspaceContext } from "@/lib/rbac/context";
 import { ROLE_LABELS } from "@/lib/rbac/permissions";
@@ -56,10 +62,17 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
   const welcome = first(query.welcome) === "1";
   const joined = first(query.joined) === "1";
 
-  const [timeZone, stock] = await Promise.all([shopTimeZone(ctx), loadInventoryHeadline(ctx)]);
+  const timeZone = await shopTimeZone(ctx);
+  const day = todayIn(timeZone);
   const scope = dashboardScope(ctx);
+  const [stock, sales, mine, bills, takesReturns] = await Promise.all([
+    loadInventoryHeadline(ctx),
+    loadSales(ctx, day),
+    ctx.role === "staff" ? myDay(ctx, day) : null,
+    recentSales(ctx, scope.branchIds),
+    ctx.role === "staff" ? billingSetup(ctx).then((s) => mayTakeReturns(ctx, s.settings)) : true,
+  ]);
   const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone }).format(new Date());
-  const seesSales = can(ctx, "reports.all") || can(ctx, "reports.branch");
 
   return (
     <>
@@ -94,16 +107,16 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-5">
-        <MetricStrip metrics={loadMetrics(ctx, stock)} scope={scope.label} />
+        <MetricStrip metrics={metricsFor(ctx, stock, sales, mine)} scope={scope.label} />
 
         {ctx.role === "staff" ? (
-          <StaffBody ctx={ctx} stock={stock} />
+          <StaffBody ctx={ctx} takesReturns={takesReturns} stock={stock} bills={<RecentBills ctx={ctx} bills={bills} timeZone={timeZone} />} />
         ) : (
           <>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              {seesSales && (
-                <Panel id="sales" title="Sales performance" meta="Last 7 days" className="lg:col-span-2">
-                  <SalesChartEmpty days={recentDays(timeZone)} />
+              {sales && (
+                <Panel id="sales" title="Sales performance" meta="Last 14 days" className="lg:col-span-2">
+                  <DayChart days={sales.month.days.slice(-14)} />
                 </Panel>
               )}
               <Panel id="actions" title="Quick actions">
@@ -111,20 +124,13 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
               </Panel>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-              <Panel id="transactions" title="Recent transactions">
-                <EmptyState icon={ReceiptText} title="No bills yet" needs="billing">
-                  Bills from {scope.label === "All branches" ? "every branch" : scope.label} will be listed here as they are made.
-                </EmptyState>
+            {sales && <TodayPanels ctx={ctx} sales={sales} />}
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <Panel id="transactions" title="Recent bills" action={{ label: "All sales", href: `/w/${ctx.shop.slug}/sales` }}>
+                <RecentBills ctx={ctx} bills={bills} timeZone={timeZone} />
               </Panel>
-              {seesSales && (
-                <Panel id="top-products" title="Top-selling products">
-                  <EmptyState icon={TrendingUp} title="Nothing sold yet" needs="billing">
-                    Your best sellers, by pairs sold, will rank here once sales are recorded.
-                  </EmptyState>
-                </Panel>
-              )}
-              <StockAlerts ctx={ctx} stock={stock} title="Inventory alerts" className="md:col-span-2 xl:col-span-1" />
+              <StockAlerts ctx={ctx} stock={stock} title="Inventory alerts" />
             </div>
 
             {can(ctx, "purchases.view") && (
@@ -136,10 +142,10 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
             )}
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              {seesSales && (
+              {sales && (
                 <PanelBoundary title={ctx.role === "owner" ? "Branch performance" : "Your branches"}>
                   <Suspense fallback={<PanelSkeleton className="lg:col-span-2" lines={4} />}>
-                    <BranchPanel ctx={ctx} />
+                    <BranchPanel ctx={ctx} sales={sales} />
                   </Suspense>
                 </PanelBoundary>
               )}
@@ -161,7 +167,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
               )}
             </div>
 
-            {seesSales && <InsightsPreview />}
+            {sales && <InsightsPreview />}
           </>
         )}
       </div>
@@ -170,20 +176,77 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
 }
 
 /** Cashier / staff: their counter work only. No revenue, team or business-wide figures. */
-function StaffBody({ ctx, stock }: { ctx: WorkspaceContext; stock: InventoryHeadline | null }) {
-  const branch = ctx.currentBranch?.name;
+function StaffBody({ ctx, stock, bills, takesReturns }: { ctx: WorkspaceContext; takesReturns: boolean; stock: InventoryHeadline | null; bills: React.ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
       <Panel id="actions" title="Quick actions">
-        <QuickActions actions={quickActionsFor(ctx)} />
+        <QuickActions actions={quickActionsFor(ctx, takesReturns)} />
       </Panel>
-      <Panel id="transactions" title="Your recent bills">
-        <EmptyState icon={ReceiptText} title="No bills yet" needs="billing">
-          Bills you make{branch ? ` at ${branch}` : ""} will be listed here.
-        </EmptyState>
+      <Panel id="transactions" title="Your recent bills" action={{ label: "All your bills", href: `/w/${ctx.shop.slug}/sales` }}>
+        {bills}
       </Panel>
       <StockAlerts ctx={ctx} stock={stock} title="Stock alerts" />
     </div>
+  );
+}
+
+/** The day's money, how it was paid, and what has been selling over the last 30 days. */
+function TodayPanels({ ctx, sales: { today, month } }: { ctx: WorkspaceContext; sales: SalesOverview }) {
+  const summary = `/w/${ctx.shop.slug}/sales/summary${ctx.role === "owner" || !ctx.currentBranch ? "" : `?branch=${ctx.currentBranch.id}`}`;
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <Panel id="today" title="Today" action={{ label: "Daily summary", href: summary }} className="lg:col-span-2">
+          <SalesStatement f={today} />
+        </Panel>
+        <Panel id="methods" title="Payments today" meta={today.bills ? `Average bill ${formatPaise(today.averagePaise)}` : undefined}>
+          <MethodList methods={today.methods} />
+        </Panel>
+      </div>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+        <Panel id="top-products" title="Top products" meta="Last 30 days">
+          <RankList rows={month.topProducts} />
+        </Panel>
+        <Panel id="top-sizes" title="Top sizes" meta="Last 30 days">
+          <RankList rows={month.topSizes} sizes money={false} />
+        </Panel>
+        <Panel id="top-colours" title="Top colours" meta="Last 30 days">
+          <RankList rows={month.topColours} money={false} />
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function RecentBills({ ctx, bills, timeZone }: { ctx: WorkspaceContext; bills: Awaited<ReturnType<typeof recentSales>>; timeZone: string }) {
+  if (!bills.length) {
+    return (
+      <EmptyState icon={ReceiptText} title="No bills yet">
+        Bills are listed here as they are made.
+      </EmptyState>
+    );
+  }
+  const many = dashboardScope(ctx).branchIds.length > 1;
+  return (
+    <ul className="-mx-1 divide-y divide-line">
+      {bills.map((b) => (
+        <li key={b._id}>
+          <Link href={`/w/${ctx.shop.slug}/sales/${b._id}`} className="flex items-center justify-between gap-3 rounded-lg px-1 py-2.5 hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-mint-500">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-ink">{b.number}</span>
+              <span className="block truncate text-xs text-muted">
+                {b.customer?.name ?? "Walk-in"}, {when(b.createdAt, timeZone)}
+                {many ? `, ${b.branchName}` : ""}
+              </span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              <span className="text-sm font-semibold text-ink tabular-nums">{formatPaise(b.totals.totalPaise)}</span>
+              {b.status !== "completed" && <SalePill kind={b.status} />}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -237,8 +300,12 @@ function StockAlerts({ ctx, stock, title, className }: { ctx: WorkspaceContext; 
   );
 }
 
-async function BranchPanel({ ctx }: { ctx: WorkspaceContext }) {
-  const branches = (await loadBranchOverview(ctx)) ?? [];
+async function BranchPanel({ ctx, sales }: { ctx: WorkspaceContext; sales: SalesOverview }) {
+  // The rest of a manager's dashboard covers the branch they are working at; this panel covers all of theirs.
+  const covered = sales.today.branches.length === ctx.branches.length;
+  const [rows, day] = await Promise.all([loadBranchOverview(ctx), covered ? sales.today : salesFigures(ctx, { from: sales.today.days[0].date, to: sales.today.days[0].date }, ctx.branches.map((b) => b.id))]);
+  const branches = rows ?? [];
+  const today = new Map(day.branches.map((b) => [b.id, b.netPaise]));
   const owner = ctx.role === "owner";
   return (
     <Panel
@@ -247,8 +314,7 @@ async function BranchPanel({ ctx }: { ctx: WorkspaceContext }) {
       action={{ label: owner ? "Manage branches" : "View branches", href: `/w/${ctx.shop.slug}/branches` }}
       className="lg:col-span-2 lg:self-start"
     >
-      <BranchTable branches={branches} />
-      <p className="mt-4 text-xs text-muted">Sales by branch start once Billing / POS is available.</p>
+      <BranchTable branches={branches} today={today} />
     </Panel>
   );
 }

@@ -47,6 +47,8 @@ const shopSchema = new Schema(
       upiId: { type: String, default: "" },
       branchMode: { type: String, enum: ["single", "multi"], default: "single" },
     },
+    /** Billing rules set by the owner (src/lib/sales/constants.ts). Absent until first saved: the defaults apply. */
+    billing: { type: Schema.Types.Mixed, default: null },
     /** Set by a super admin. Members of a suspended shop cannot open it. */
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     /** "in_progress" only while the creation steps run; a retry finishes it. */

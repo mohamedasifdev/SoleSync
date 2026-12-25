@@ -22,7 +22,9 @@ export type ModuleKey =
   | "purchases"
   | "suppliers"
   | "billing"
+  | "sales"
   | "returns"
+  | "customers"
   | "reports"
   | "ai-insights"
   | "branches"
@@ -88,19 +90,19 @@ export const MODULES: readonly ModuleDef[] = [
     label: "Billing / POS",
     group: "operations",
     path: "/billing",
-    live: false,
+    live: true,
     allowed: (r) => hasPermission(r, "billing.operate"),
-    planned: "Billing at the counter: scan or search a product, pick the size, take cash or UPI, and print or share the bill.",
   },
+  { key: "sales", label: "Sales", group: "operations", path: "/sales", live: true, allowed: (r) => hasPermission(r, "sales.view") },
   {
     key: "returns",
     label: "Returns",
     group: "operations",
     path: "/returns",
-    live: false,
+    live: true,
     allowed: (r) => hasPermission(r, "returns.operate"),
-    planned: "Returns and size exchanges linked to the original bill, with the stock put back at the branch.",
   },
+  { key: "customers", label: "Customers", group: "operations", path: "/customers", live: true, allowed: (r) => hasPermission(r, "customers.manage") },
 
   {
     key: "reports",

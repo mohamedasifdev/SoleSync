@@ -11,7 +11,7 @@ import { Popover, RoleBadge } from "../ui";
 const menuItem =
   "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-sm font-medium text-ink transition-colors hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-mint-500";
 
-/** What needs attention. Only real items; stock and billing alerts arrive with those modules. */
+/** What needs attention. Only real items. */
 export function NotificationsMenu({ items }: { items: Notification[] }) {
   const count = items.length;
   return (
@@ -35,7 +35,7 @@ export function NotificationsMenu({ items }: { items: Notification[] }) {
           {count === 0 ? (
             <div className="px-2 pb-2 text-sm">
               <p className="text-ink">Nothing needs your attention.</p>
-              <p className="mt-1 text-muted">Low-stock and billing alerts will appear here once those modules are available.</p>
+              <p className="mt-1 text-muted">Invitations and discount approvals that are waiting appear here.</p>
             </div>
           ) : (
             <ul className="space-y-0.5">

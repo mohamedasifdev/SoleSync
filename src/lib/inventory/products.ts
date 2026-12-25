@@ -11,6 +11,7 @@ import { Product, type ProductDoc } from "@/models/Product";
 import { ProductVariant, type VariantDoc } from "@/models/ProductVariant";
 import { StockMovement } from "@/models/StockMovement";
 import { purchasedVariantIds } from "@/models/Purchasing";
+import { soldVariantIds } from "@/models/Sales";
 import { searchTextOf } from "./catalog";
 import { PAGE_SIZE, buildSku, compareSizes, normalizeKey, stockState, type Gender, type ProductStatus } from "./constants";
 import { applyStock, type StockLineInput } from "./engine";
@@ -527,6 +528,7 @@ export async function updateProduct(ctx: WorkspaceContext, productId: string, in
     );
     // Sizes on a purchase order or receipt are kept too, so those documents stay usable.
     for (const id of await purchasedVariantIds(ctx.shop.id, { variantIds: removed.map((v) => v._id) })) used.add(id);
+    for (const id of await soldVariantIds(ctx.shop.id, removed.map((v) => v._id))) used.add(id);
     const deletable = removed.filter((v) => !used.has(String(v._id))).map((v) => v._id);
     const retire = removed.filter((v) => used.has(String(v._id))).map((v) => v._id);
     if (deletable.length) {
