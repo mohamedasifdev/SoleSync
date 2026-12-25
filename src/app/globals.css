@@ -466,3 +466,24 @@ html.ss-splash .launch-splash {
     scale: none;
   }
 }
+
+/* Printed purchase documents: the page is the document, without app chrome or tinted backdrops. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .card {
+    border: 1px solid var(--color-line);
+    box-shadow: none;
+    break-inside: auto;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+}

@@ -80,8 +80,11 @@ export const MOVEMENT_TYPES = {
   missing: { label: "Missing", direction: "out" },
   transfer_out: { label: "Transfer out", direction: "out" },
   transfer_in: { label: "Transfer in", direction: "in" },
-  // Reserved for later phases; nothing creates these yet.
   purchase: { label: "Purchase received", direction: "in" },
+  purchase_return: { label: "Returned to supplier", direction: "out" },
+  purchase_reversal: { label: "Receipt reversed", direction: "out" },
+  purchase_return_reversal: { label: "Supplier return reversed", direction: "in" },
+  // Reserved for later phases; nothing creates these yet.
   sale: { label: "Sale", direction: "out" },
   return: { label: "Customer return", direction: "in" },
 } as const;
@@ -92,7 +95,7 @@ export const MANUAL_MOVEMENT_TYPES = ["stock_in", "stock_out", "correction", "da
 export type ManualMovementType = (typeof MANUAL_MOVEMENT_TYPES)[number];
 
 /** Types that exist today and can be filtered on. */
-export const ACTIVE_MOVEMENT_TYPES = ["opening", "stock_in", "stock_out", "correction", "damaged", "missing", "transfer_out", "transfer_in"] as const;
+export const ACTIVE_MOVEMENT_TYPES = ["opening", "stock_in", "stock_out", "correction", "damaged", "missing", "transfer_out", "transfer_in", "purchase", "purchase_return", "purchase_reversal", "purchase_return_reversal"] as const;
 
 export const movementLabel = (t: string) => (MOVEMENT_TYPES as Record<string, { label: string }>)[t]?.label ?? t;
 

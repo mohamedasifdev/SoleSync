@@ -251,3 +251,41 @@ transactional provider through `SMTP_*`), publish for that domain:
   show SPF/DKIM pass and align with the From domain.
 Then set `EMAIL_FROM` to the new address and confirm the headers of a test email show `spf=pass`, `dkim=pass`
 and `dmarc=pass` (Gmail: "Show original").
+
+## Purchases & suppliers (Phase 7)
+
+Suppliers, purchase orders, goods receipts, supplier invoices, payments, returns and a ledger per supplier. Pages: `/w/[slug]/suppliers` and `/w/[slug]/purchases`. Code: `src/lib/purchases` (services), `src/models/Purchasing.ts`, `src/models/Supplier.ts`, `src/app/actions/purchasing.ts`.
+
+**What moves what**
+
+| Step | Stock | Supplier balance |
+| --- | --- | --- |
+| Draft or confirm a purchase order | no change | no change |
+| Receive goods (GRN) | accepted pairs added | no change |
+| Record the invoice for those receipts | no change | goes up |
+| Direct purchase | added | goes up, less anything paid now |
+| Payment or advance | no change | goes down |
+| Return to supplier | removed | goes down by the billed value |
+
+Stock only changes through the inventory engine (`applyStock`). Goods are received at the branch named on the order.
+
+**Consistency.** Each operation is written down first as a `PurchasePosting` (unique per form submission), then stock is applied, then documents and ledger entries. A short lease on the supplier serialises its operations.
+- Atlas or any replica set: documents and ledger commit in one transaction.
+- Standalone MongoDB: there are no transactions. An interrupted operation stays `pending`, and is completed exactly once by the next operation on that supplier or the next visit to a purchase page. Until then its stock may show before its bill. If the process died while holding the lease, that supplier is busy for up to 60 seconds.
+
+**Money** is integer paise. Ledger entries and allocations are append-only: mistakes are corrected with reversals (cancel invoice, reverse payment, receipt or return) or a balance adjustment.
+
+**Costing policy.** Purchases never change a product's purchase price. The actual cost of each line is kept on its receipt and invoice for later profit reports, and purchase forms suggest the last received cost.
+
+**Permissions**
+
+| | Owner | Branch manager | Staff | Super admin |
+| --- | --- | --- | --- | --- |
+| Supplier contact details | yes | yes | no | no |
+| Add, edit, archive suppliers | yes | no | no | no |
+| Draft purchase orders | yes | own branches, no costs | no | no |
+| Confirm or cancel orders | yes | no | no | no |
+| Receive goods | yes | own branches | no | no |
+| Costs, invoices, payments, returns, ledger, exports | yes | no | no | no |
+
+Costs and balances are removed on the server, so they never reach a manager's browser.
