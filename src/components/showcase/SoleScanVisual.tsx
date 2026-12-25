@@ -1,15 +1,18 @@
 import Image from "next/image";
 import scanner from "../../../public/images/solescan-scanner.webp";
+import { StockroomBackdrop } from "./StockroomBackdrop";
 
 /**
  * The SoleScan photo with a decorative overlay: Wi-Fi arcs radiating from the
  * screen on the left, and a scan beam reading a barcode tag on the right.
  * The overlay shares the image's pixel coordinate space (1364 × 2046), so it
  * stays locked to the scanner at every size. Motion stops for reduced motion.
+ * The backdrop fills the surrounding card, which must be `isolate overflow-hidden`.
  */
 export function SoleScanVisual() {
   return (
     <div className="relative mx-auto mt-4 flex h-80 justify-center sm:h-96">
+      <StockroomBackdrop className="pointer-events-none absolute inset-y-0 left-1/2 -z-10 aspect-[1364/2046] h-full -translate-x-[calc(50%+1rem)] overflow-visible sm:-translate-x-1/2" />
       <div className="relative aspect-[1364/2046] h-full -translate-x-4 sm:translate-x-0">
         <Image
           src={scanner}
