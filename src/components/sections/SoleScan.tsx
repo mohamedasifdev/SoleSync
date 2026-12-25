@@ -31,8 +31,7 @@ export function SoleScan() {
     <Section id="solescan" aria-labelledby="solescan-title">
       <Container className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
         <Reveal className="order-2 lg:order-1">
-          <div className="card relative overflow-hidden p-8 sm:p-10">
-            <div className="dot-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+          <div className="card relative isolate overflow-hidden p-8 sm:p-10">
             <span className="relative inline-flex items-center gap-2 rounded-full bg-mint-100 px-3 py-1 text-xs font-semibold text-forest-800">
               <span className="size-1.5 rounded-full bg-mint-500" aria-hidden="true" />
               Concept design, in development

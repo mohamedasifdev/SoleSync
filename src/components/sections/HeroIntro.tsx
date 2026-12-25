@@ -9,7 +9,8 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
  * words rise out of masks, the copy and actions follow, and the product card
  * settles alongside. Targets are [data-intro] descendants, pre-hidden by CSS
  * only while JS runs (see globals.css, with a 3s fallback), so the static
- * first frame is complete without JavaScript or with reduced motion.
+ * first frame is complete without JavaScript or with reduced motion. If the
+ * fallback came first, the intro is skipped.
  */
 export function HeroIntro({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -22,6 +23,13 @@ export function HeroIntro({ children, className }: { children: ReactNode; classN
     const ctx = gsap.context(() => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const items = [...root.querySelectorAll<HTMLElement>("[data-intro]")];
+        // On a slow connection the CSS fallback has already shown the hero. Hiding
+        // it again to play the intro would look like the page loading twice.
+        if (items.some((el) => getComputedStyle(el).opacity !== "0")) return;
+        // From here the timeline shows each part; the fallback would cut in halfway.
+        for (const el of items) el.style.animation = "none";
+
         const title = root.querySelector<HTMLElement>("[data-intro='title']");
         const split = title
           ? SplitText.create(title, { type: "words", mask: "words", wordsClass: "split-word", aria: "auto" })
@@ -63,7 +71,10 @@ export function HeroIntro({ children, className }: { children: ReactNode; classN
             0.8,
           );
 
-        return () => split?.revert();
+        return () => {
+          split?.revert();
+          for (const el of items) el.style.animation = "";
+        };
       });
       mm.add("(prefers-reduced-motion: reduce)", () => {
         gsap.set("[data-intro]", { opacity: 1 });

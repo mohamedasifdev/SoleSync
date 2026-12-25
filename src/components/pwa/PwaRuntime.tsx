@@ -95,12 +95,19 @@ function UpdatePrompt() {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     let reg: ServiceWorkerRegistration | undefined;
     let reloading = false;
+    let controlled = Boolean(navigator.serviceWorker.controller);
 
     const offer = (worker: ServiceWorker | null) => {
       // Only an update needs asking; the very first install just activates.
       if (worker && navigator.serviceWorker.controller) setWaiting(worker);
     };
     const onControllerChange = () => {
+      // On a first visit the new worker takes over a page that already runs the
+      // current code. Reloading then would play the page's intro a second time.
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
       if (reloading) return;
       reloading = true;
       window.location.reload();
