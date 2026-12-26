@@ -74,7 +74,7 @@ export function DayChart({ days }: { days: Day[] }) {
         <div className="mt-2 flex text-xs text-muted">
           {days.map((d, i) => (
             <span key={d.date} className="flex-1 overflow-visible text-center whitespace-nowrap">
-              {(days.length - 1 - i) % every === 0 && <span className="relative left-1/2 inline-block -translate-x-1/2">{label(d.date, days.length <= 7 ? { weekday: "short" } : { day: "numeric", month: "short" })}</span>}
+              {(days.length - 1 - i) % every === 0 && <span className={cn("relative left-1/2 inline-block -translate-x-1/2", every > 1 && ((days.length - 1 - i) / every) % 2 === 1 && "max-sm:hidden")}>{label(d.date, days.length <= 7 ? { weekday: "short" } : { day: "numeric", month: "short" })}</span>}
             </span>
           ))}
         </div>

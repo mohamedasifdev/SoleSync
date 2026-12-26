@@ -18,6 +18,7 @@ import { billingSetup, discountLimitBp, mayTakeReturns, oid } from "./common";
 import { mobileKey } from "./constants";
 import { resumeSalePostings } from "./posting";
 import { findSale } from "./returns";
+import { grossProfitPaise, gstPaise, liveBilled, netPaise, revenuePaise, tallyAll } from "./tally";
 
 /**
  * Reads for the billing pages. Every query is pinned to the shop and the
@@ -317,6 +318,7 @@ export type Ranked = { key: string; label: string; sub?: string; pairs: number; 
 
 /**
  * Sales figures for a range of business dates, from the records themselves.
+ * The totals come from tally.ts, which the reports use too.
  *
  *   billed        what customers were charged, GST included
  *   net sales     billed less returns and cancellations
@@ -330,54 +332,14 @@ export async function salesFigures(ctx: WorkspaceContext, range: { from: string;
   const visible = new Set(ctx.branches.map((b) => b.id));
   const ids = branchIds.filter((b) => visible.has(b)).map(oid);
   const match = { shopId: ctx.shop.id, branchId: { $in: ids }, date: { $gte: range.from, $lte: range.to } };
-  const lineCost = { $multiply: ["$lines.costPaise", "$lines.quantity"] };
-  const known = { $ne: ["$lines.costSource", "none"] };
   const rank = (id: unknown, extra: Record<string, unknown> = {}) => [
     { $match: match },
     { $unwind: "$lines" },
     { $group: { _id: id, pairs: { $sum: "$lines.quantity" }, paise: { $sum: { $ifNull: ["$lines.payablePaise", "$lines.refundPaise"] } }, ...extra } },
   ];
   const named = { name: { $last: "$lines.productName" }, article: { $last: "$lines.articleNumber" } };
-  const [sold, soldLines, back, backLines, cash, byBranch, backByBranch, byDay, backByDay, products, backProducts, sizes, backSizes, colours, backColours] = await Promise.all([
-    Sale.aggregate<{ bills: number; billed: number; gross: number; discount: number; tax: number; round: number; cancelled: number; cancelledPaise: number }>([
-      { $match: match },
-      {
-        $group: {
-          _id: null,
-          bills: { $sum: 1 },
-          billed: { $sum: "$totals.totalPaise" },
-          gross: { $sum: "$totals.grossPaise" },
-          discount: { $sum: { $add: ["$totals.discountPaise", "$totals.billDiscountPaise"] } },
-          tax: { $sum: { $add: ["$totals.cgstPaise", "$totals.sgstPaise", "$totals.igstPaise"] } },
-          round: { $sum: "$totals.roundOffPaise" },
-          cancelled: { $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] } },
-          cancelledPaise: { $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, "$totals.totalPaise", 0] } },
-        },
-      },
-    ]),
-    Sale.aggregate<{ pairs: number; known: number; fromProduct: number; margin: number }>([
-      { $match: match },
-      { $unwind: "$lines" },
-      {
-        $group: {
-          _id: null,
-          pairs: { $sum: "$lines.quantity" },
-          known: { $sum: { $cond: [known, "$lines.quantity", 0] } },
-          fromProduct: { $sum: { $cond: [{ $eq: ["$lines.costSource", "product"] }, "$lines.quantity", 0] } },
-          margin: { $sum: { $cond: [known, { $subtract: ["$lines.taxablePaise", lineCost] }, 0] } },
-        },
-      },
-    ]),
-    SalesReturn.aggregate<{ count: number; refund: number; taxable: number; tax: number }>([
-      { $match: match },
-      { $group: { _id: null, count: { $sum: 1 }, refund: { $sum: "$totals.refundPaise" }, taxable: { $sum: "$totals.taxablePaise" }, tax: { $sum: { $add: ["$totals.cgstPaise", "$totals.sgstPaise", "$totals.igstPaise"] } } } },
-    ]),
-    SalesReturn.aggregate<{ pairs: number; margin: number }>([
-      { $match: match },
-      { $unwind: "$lines" },
-      // Goods that cannot be sold again are lost, so their cost stays a cost.
-      { $group: { _id: null, pairs: { $sum: "$lines.quantity" }, margin: { $sum: { $cond: [known, { $subtract: ["$lines.taxablePaise", { $cond: ["$lines.restocked", lineCost, 0] }] }, 0] } } } },
-    ]),
+  const [all, cash, byBranch, backByBranch, byDay, backByDay, products, backProducts, sizes, backSizes, colours, backColours] = await Promise.all([
+    tallyAll({ shopId: ctx.shop.id, branchIds: ids, from: range.from, to: range.to }),
     CashEntry.aggregate<{ _id: string; received: number; refunded: number; count: number }>([
       { $match: match },
       { $group: { _id: "$method", received: { $sum: { $cond: [{ $eq: ["$direction", "in"] }, "$amountPaise", 0] } }, refunded: { $sum: { $cond: [{ $eq: ["$direction", "out"] }, "$amountPaise", 0] } }, count: { $sum: { $cond: [{ $eq: ["$direction", "in"] }, 1, 0] } } } },
@@ -394,12 +356,6 @@ export async function salesFigures(ctx: WorkspaceContext, range: { from: string;
     Sale.aggregate(rank({ $toLower: "$lines.colour" }, { name: { $last: "$lines.colour" } })),
     SalesReturn.aggregate(rank({ $toLower: "$lines.colour" }, { name: { $last: "$lines.colour" } })),
   ]);
-  const s = sold[0] ?? { bills: 0, billed: 0, gross: 0, discount: 0, tax: 0, round: 0, cancelled: 0, cancelledPaise: 0 };
-  const b = back[0] ?? { count: 0, refund: 0, taxable: 0, tax: 0 };
-  const sl = soldLines[0] ?? { pairs: 0, known: 0, fromProduct: 0, margin: 0 };
-  const bl = backLines[0] ?? { pairs: 0, margin: 0 };
-  const bills = s.bills - s.cancelled;
-
   type Row = { _id: unknown; pairs: number; paise: number; name?: string; article?: string };
   const net = (out: Row[], returned: Row[], label: (r: Row) => { label: string; sub?: string }): Ranked[] => {
     const minus = new Map(returned.map((r) => [JSON.stringify(r._id), r]));
@@ -419,22 +375,22 @@ export async function salesFigures(ctx: WorkspaceContext, range: { from: string;
   for (let d = range.from; d <= range.to && series.length < 92; d = addDays(d, 1)) series.push({ date: d, netPaise: days.get(d) ?? 0 });
 
   return {
-    bills,
-    cancelled: s.cancelled,
-    grossPaise: s.gross,
-    discountPaise: s.discount,
-    billedPaise: s.billed,
+    bills: all.bills,
+    cancelled: all.cancelledBills,
+    grossPaise: all.gross,
+    discountPaise: all.discount,
+    billedPaise: all.billed,
     /** GST added on top of prices, and rounding: what takes gross less discounts to billed. */
-    addedPaise: s.billed - (s.gross - s.discount),
-    returns: b.count,
-    returnsPaise: b.refund,
-    netPaise: s.billed - b.refund,
-    gstPaise: s.tax - b.tax,
-    revenuePaise: s.billed - s.tax - s.round - b.taxable,
-    averagePaise: bills ? Math.round((s.billed - s.cancelledPaise) / bills) : 0,
-    pairsSold: sl.pairs,
-    pairsReturned: bl.pairs,
-    profit: can(ctx, "sales.profit") ? { grossProfitPaise: sl.known ? sl.margin - bl.margin : null, pairsKnown: sl.known, pairsFromProductPrice: sl.fromProduct, pairs: sl.pairs } : null,
+    addedPaise: all.billed - (all.gross - all.discount),
+    returns: all.returns + all.exchanges + all.cancellations,
+    returnsPaise: all.refund,
+    netPaise: netPaise(all),
+    gstPaise: gstPaise(all),
+    revenuePaise: revenuePaise(all),
+    averagePaise: all.bills ? Math.round(liveBilled(all) / all.bills) : 0,
+    pairsSold: all.pairs,
+    pairsReturned: all.backPairs,
+    profit: can(ctx, "sales.profit") ? { grossProfitPaise: all.knownPairs ? grossProfitPaise(all) : null, pairsKnown: all.knownPairs, pairsFromProductPrice: all.productCostPairs, pairs: all.pairs } : null,
     methods: cash.map((c) => ({ method: c._id, receivedPaise: c.received, refundedPaise: c.refunded, count: c.count })),
     branches: ctx.branches
       .filter((x) => ids.some((i) => String(i) === x.id))

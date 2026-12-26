@@ -104,3 +104,30 @@ export function describeCloudinaryError(error: unknown): { kind: CloudinaryFailu
 
   return { kind, log: `kind=${kind} http_code=${code ?? "none"}${name ? ` name=${name}` : ""} message=${JSON.stringify(message || "(none)")}` };
 }
+
+// --- Private files ----------------------------------------------------------------
+
+/** Uploads a file that has no public address. Returns its id. */
+export function uploadPrivateFile(bytes: Buffer, folder: string): Promise<string> {
+  const c = client();
+  return new Promise((resolve, reject) => {
+    const stream = c.uploader.upload_stream(
+      { folder: `${FOLDER}/${folder}`, resource_type: "image", type: "authenticated", allowed_formats: ["png", "jpg", "jpeg", "webp", "pdf"], overwrite: false, unique_filename: true, timeout: 60_000 },
+      (error, result) => (error || !result ? reject(error ?? new Error("Upload failed")) : resolve(result.public_id)),
+    );
+    stream.end(bytes);
+  });
+}
+
+/** Reads a private file with a signed request that works for a minute and never leaves the server. */
+export async function privateFile(publicId: string, format: string): Promise<Buffer> {
+  const url = client().utils.private_download_url(publicId, format, { resource_type: "image", type: "authenticated", expires_at: Math.floor(Date.now() / 1000) + 60 });
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Private file could not be read: ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+export async function deletePrivateFile(publicId: string) {
+  if (!cloudinaryConfigured()) return;
+  await client().uploader.destroy(publicId, { resource_type: "image", type: "authenticated", invalidate: true });
+}

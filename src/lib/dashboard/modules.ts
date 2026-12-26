@@ -26,6 +26,7 @@ export type ModuleKey =
   | "sales"
   | "returns"
   | "customers"
+  | "expenses"
   | "reports"
   | "ai-insights"
   | "branches"
@@ -108,14 +109,15 @@ export const MODULES: readonly ModuleDef[] = [
   },
   { key: "customers", label: "Customers", group: "operations", path: "/customers", live: true, allowed: (has) => has("customers.manage") },
 
+  { key: "expenses", label: "Expenses", group: "operations", path: "/expenses", live: true, allowed: (has) => has("expenses.view") || has("expenses.manage") },
+
   {
     key: "reports",
     label: "Reports & analytics",
     group: "intelligence",
     path: "/reports",
-    live: false,
-    allowed: reports,
-    planned: "Sales, stock and branch reports, limited to the branches you can see.",
+    live: true,
+    allowed: (has) => reports(has) || has("reports.own"),
   },
   {
     key: "ai-insights",

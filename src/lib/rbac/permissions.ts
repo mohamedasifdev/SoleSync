@@ -39,6 +39,11 @@ export const PERMISSIONS = {
   "audit.view": "View the activity log",
   "reports.all": "View business-wide and financial reports",
   "reports.branch": "View reports for assigned branches",
+  "reports.own": "See a summary of your own sales",
+  "expenses.view": "See expenses at assigned branches, except salaries",
+  "expenses.manage": "Record expenses at assigned branches",
+  "expenses.approve": "Approve, change and cancel recorded expenses",
+  "expenses.salaries": "See salary and other private expenses",
   "products.manage": "Add and edit products, prices, categories and brands",
   "inventory.manage": "Adjust stock at assigned branches",
   "inventory.transfer": "Transfer stock between branches",
@@ -83,6 +88,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "branches.view",
     "members.view",
     "reports.branch",
+    "reports.own",
     "inventory.manage",
     "inventory.export",
     "inventory.view",
@@ -103,13 +109,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "customers.manage",
     "customers.totals",
   ],
-  staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage"],
+  staff: ["workspace.view", "branches.view", "reports.own", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage"],
 };
 
 /** What the owner may give one member beyond their role, on the Team page. Anything else stored is ignored. */
 export const GRANTABLE: Record<Role, readonly Permission[]> = {
   owner: [],
-  manager: ["counts.approve", "barcodes.manage", "labels.templates"],
+  manager: ["counts.approve", "barcodes.manage", "labels.templates", "expenses.view", "expenses.manage"],
   staff: ["labels.print", "counts.manage"],
 };
 

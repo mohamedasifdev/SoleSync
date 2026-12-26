@@ -383,3 +383,29 @@ Every size and colour has its own shop barcode (Code 128, `100001` and up, uniqu
 **Permissions.** Owners do everything. Managers and staff start with what their role allows; the owner can give one person more on the Team page (`barcodes.manage`, `labels.print`, `labels.templates`, `counts.manage`, `counts.approve`).
 
 **Tests** (`npm test`) use MongoDB on this computer, or `TEST_MONGODB_URI`, and always a new database named `solesync_test_*` that is dropped afterwards.
+
+## Reports, expenses and branch analytics (Phase 10)
+
+Pages: `/w/[slug]/reports` and `/w/[slug]/expenses`. Code: `src/lib/reports`, `src/lib/expenses`, `src/components/reports`, `src/components/expenses`. Samples made from test data are in [docs/report-samples](docs/report-samples).
+
+**One calculation.** `src/lib/sales/tally.ts` adds up bills and returns for the dashboard, the daily summary and every report. The screen, CSV, Excel, PDF, print and saved reports all go through `buildReport`, so they share permissions, branches and figures. Everything is worked out live; nothing is precomputed.
+
+**What the words mean**
+
+| | |
+|---|---|
+| Net sales | Billed after discounts, less returns, exchanges and cancelled bills. A cancelled bill counts on its day and is taken off on the day it was cancelled. |
+| Revenue | Net sales without GST and rounding |
+| Cost of goods | The cost kept on each bill line when it was billed: the last goods received for that size, or else the product's purchase price. It is not FIFO or an average, and later price changes never alter a past profit. Returned goods come off only when they went back into stock. |
+| Gross profit | Revenue less cost of goods, only for lines with a known cost. The rest is shown as a number of pairs and an amount. |
+| Operating profit | Gross profit less approved running costs. A management estimate, not a statutory account. |
+
+Supplier payments and lasting purchases (furniture, equipment) are never running costs. Supplier payments have no branch, so they appear only when all branches are chosen.
+
+**Expenses** recorded by an owner count at once; those of a manager wait for approval. An expense is never deleted, only cancelled with a reason, and every change is in its history. Receipts are private Cloudinary files that only this server reads, for people who may see the expense.
+
+**Permissions.** Owners see everything. Managers see their own branches, without costs, profit, GST or supplier money; the owner can add expenses for one person on the Team page (`expenses.view`, `expenses.manage`), which still leaves out salaries. Cashiers see only their own sales.
+
+**Limits.** A report covers up to three years. Excel and CSV hold up to 20,000 rows, PDF and print 3,000; a file that is cut says so.
+
+**GST** figures are for checking with an accountant. SoleSync files nothing and does not produce GSTR files.

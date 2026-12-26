@@ -51,6 +51,8 @@ const shopSchema = new Schema(
     billing: { type: Schema.Types.Mixed, default: null },
     /** How invoices and receipts look (src/lib/receipts/settings.ts). Absent until first saved. */
     receipts: { type: Schema.Types.Mixed, default: null },
+    /** When stock counts as slow, dead or too much (src/lib/reports/settings.ts). Absent until first saved. */
+    analytics: { type: Schema.Types.Mixed, default: null },
     /** Set by a super admin. Members of a suspended shop cannot open it. */
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     /** "in_progress" only while the creation steps run; a retry finishes it. */

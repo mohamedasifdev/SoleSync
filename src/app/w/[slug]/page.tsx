@@ -29,6 +29,7 @@ import {
   type InventoryHeadline,
   type SalesOverview,
 } from "@/lib/dashboard/data";
+import { monthOverview } from "@/lib/dashboard/month";
 import { formatPaise } from "@/lib/inventory/constants";
 import { DayChart } from "@/components/sales/DayChart";
 import { MethodList, RankList, SalesStatement } from "@/components/sales/figures";
@@ -116,7 +117,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
           <>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
               {sales && (
-                <Panel id="sales" title="Sales performance" meta="Last 14 days" className="lg:col-span-2">
+                <Panel id="sales" title="Sales performance" meta="Last 14 days" action={{ label: "Reports", href: `/w/${ctx.shop.slug}/reports` }} className="lg:col-span-2">
                   <DayChart days={sales.month.days.slice(-14)} />
                 </Panel>
               )}
@@ -133,6 +134,12 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
               </Panel>
               <StockAlerts ctx={ctx} stock={stock} title="Inventory alerts" />
             </div>
+
+            <PanelBoundary title="This month">
+              <Suspense fallback={<PanelSkeleton lines={3} />}>
+                <MonthPanels ctx={ctx} />
+              </Suspense>
+            </PanelBoundary>
 
             {can(ctx, "purchases.view") && (
               <PanelBoundary title="Purchases">
@@ -317,6 +324,69 @@ async function BranchPanel({ ctx, sales }: { ctx: WorkspaceContext; sales: Sales
     >
       <BranchTable branches={branches} today={today} />
     </Panel>
+  );
+}
+
+/** The month's costs and profit as the reports show them, and differences found by stock counts. */
+async function MonthPanels({ ctx }: { ctx: WorkspaceContext }) {
+  const { money, expenses, operating, counts } = await monthOverview(ctx);
+  const base = `/w/${ctx.shop.slug}`;
+  const amount = (n: number | null) => (n === null ? "Not known" : formatPaise(n));
+  const figures = [
+    ...(money
+      ? [
+          { label: "Sales without GST", value: amount(money.revenue) },
+          { label: "Cost of goods sold", value: amount(money.cost) },
+          { label: "Gross profit", value: amount(money.profit), strong: true },
+        ]
+      : []),
+    ...(expenses ? [{ label: "Running costs", value: amount(expenses.running) }] : []),
+    ...(money && expenses ? [{ label: "Operating profit", value: amount(operating), strong: true }] : []),
+  ];
+  return (
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {figures.length > 0 && (
+        <Panel id="month" title={money ? "Profit this month" : "Expenses this month"} action={money ? { label: "Full report", href: `${base}/reports/profit` } : { label: "Expenses", href: `${base}/expenses` }}>
+          <dl className="grid gap-2.5 text-sm">
+            {figures.map((f) => (
+              <div key={f.label} className="flex items-baseline justify-between gap-4">
+                <dt className={"strong" in f ? "font-semibold text-ink" : "text-ink-soft"}>{f.label}</dt>
+                <dd className={`text-ink tabular-nums ${"strong" in f ? "font-bold" : "font-medium"}`}>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {Boolean(money?.missing) && <p className="mt-3 text-xs text-warning">{`${money!.missing} ${money!.missing === 1 ? "pair was" : "pairs were"} billed without a known cost, so profit covers only the rest.`}</p>}
+          {Boolean(expenses?.pending) && (
+            <Link href={`${base}/expenses?status=pending`} className="mt-3 inline-block text-xs font-semibold text-forest-800 hover:underline">
+              {formatPaise(expenses!.pending)} of expenses is waiting for approval
+            </Link>
+          )}
+        </Panel>
+      )}
+      <Panel id="count-differences" title="Stock count differences" meta="Latest counts" action={{ label: "All counts", href: `${base}/inventory/counts` }}>
+        {counts.length === 0 ? (
+          <EmptyState icon={CheckCircle2} title="No differences to look at">
+            When a stock count does not match the books, it is listed here.
+          </EmptyState>
+        ) : (
+          <ul className="-mx-1 divide-y divide-line">
+            {counts.map((c) => (
+              <li key={c.id}>
+                <Link href={`${base}/inventory/counts/${c.id}`} className="flex items-center justify-between gap-3 rounded-lg px-1 py-2.5 hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-mint-500">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-ink">{c.number}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {c.branch}, {c.waiting ? "waiting for approval" : "stock corrected"}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right text-sm text-ink tabular-nums">{[c.missing ? `${c.missing} missing` : "", c.excess ? `${c.excess} extra` : ""].filter(Boolean).join(", ")}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
   );
 }
 

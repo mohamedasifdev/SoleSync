@@ -1,0 +1,33 @@
+﻿Alpha Footwear (test)
+Sales: Products
+Period,1 Nov 2026 to 30 Nov 2026
+Branch,All branches
+Compared with,1 Oct 2026 to 31 Oct 2026
+Made on,"26 Dec 2026, 7:47 pm"
+
+Summary,Amount,Previous period
+Net sales,82850,103757
+Revenue without GST,78904.8,98816.24
+Bills,52,67
+Average bill,1687.27,1611.24
+Pairs sold,55,73
+Pairs returned,3,4
+
+Sales by product
+Product,Article,Pairs sold,Gross sales (₹),Discounts (₹),Billed (₹),Returns (₹),Net sales (₹),Taxable value (₹),GST (₹),Gross profit (₹)
+Madras Oxford,MO-11,25,47250,0,47250,1890,45360,43200,2160,21600
+Marina Runner,MR-20,16,25200,0,25200,0,25200,24000,1200,12800
+Hill Trekker,HT-31,4,9596,0,9596,2399,7197,6854.28,342.72,2954.28
+Beach Sandal,BS-07,8,4792,0,4792,599,4193,3993.36,199.64,2173.36
+Sample Clog,SC-02,2,900,0,900,0,900,857.16,42.84,
+Total,,55,87738,0,87738,4888,82850,78904.8,3945.2,39527.64
+
+Please note
+"2 of 55 pairs billed have no recorded cost, worth ₹857.16 without GST. They are left out of cost of goods and gross profit."
+
+How to read this
+"Net sales are billed amounts less returns, exchanges and cancelled bills. A return counts on the day the goods came back."
+"An exchange is one return and one new bill, so the replacement is not counted twice."
+Taxable value and GST are after returns.
+
+Powered by SoleSync
