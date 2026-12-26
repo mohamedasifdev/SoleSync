@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  Barcode,
   BarChart3,
   Boxes,
   Building2,
@@ -32,6 +33,7 @@ const ICONS: Record<ModuleKey, LucideIcon> = {
   dashboard: LayoutDashboard,
   products: Package,
   inventory: Boxes,
+  barcodes: Barcode,
   purchases: Warehouse,
   suppliers: Truck,
   billing: ReceiptText,

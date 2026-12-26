@@ -7,8 +7,12 @@ import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
  *
  * Identifiers:
  * - sku: readable internal code (B3-1001-BLK-7), unique per shop;
- * - itemCode: a per-shop running number, kept for printed barcodes later;
- * - barcode: the manufacturer's barcode, optional, unique per shop when set.
+ * - itemCode: a per-shop running number;
+ * - internalBarcode: the shop's own Code 128 barcode, made from the item code
+ *   once and never changed. Empty only on items older than Phase 9 that have
+ *   not been given one yet;
+ * - barcode: the main manufacturer's barcode, optional, unique per shop when
+ *   set. All codes, further ones included, are in the Barcode collection.
  */
 const variantSchema = new Schema(
   {
@@ -22,6 +26,9 @@ const variantSchema = new Schema(
     colourKey: { type: String, required: true },
     colourHex: { type: String, default: "" },
     barcode: { type: String, default: "" },
+    internalBarcode: { type: String, default: "" },
+    /** "conflict": `barcode` is the same number as another item's; a person has to decide whose it is. */
+    barcodeIssue: { type: String, enum: ["", "conflict"], default: "" },
     /** null: use the product's price. Integer paise. */
     purchasePrice: { type: Number, default: null, min: 0 },
     sellingPrice: { type: Number, default: null, min: 0 },
@@ -38,7 +45,9 @@ variantSchema.index({ productId: 1, sizeKey: 1, colourKey: 1 }, { unique: true }
 variantSchema.index({ shopId: 1, sku: 1 }, { unique: true });
 variantSchema.index({ shopId: 1, itemCode: 1 }, { unique: true });
 variantSchema.index({ shopId: 1, barcode: 1 }, { unique: true, partialFilterExpression: { barcode: { $type: "string", $gt: "" } } });
+variantSchema.index({ shopId: 1, internalBarcode: 1 }, { unique: true, partialFilterExpression: { internalBarcode: { $type: "string", $gt: "" } } });
 variantSchema.index({ shopId: 1, status: 1 });
+variantSchema.index({ shopId: 1, barcodeIssue: 1 }, { partialFilterExpression: { barcodeIssue: "conflict" } });
 
 export type VariantDoc = InferSchemaType<typeof variantSchema> & { _id: mongoose.Types.ObjectId };
 

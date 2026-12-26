@@ -56,11 +56,26 @@ export function productTabs(slug: string, opts: { catalog: boolean; importing: b
   ];
 }
 
-export function inventoryTabs(slug: string, opts: { transfers: boolean }) {
+export function inventoryTabs(slug: string, opts: { transfers: boolean; scan?: boolean; counts?: boolean }) {
   return [
     { key: "overview", label: "Overview", href: `/w/${slug}/inventory` },
     { key: "movements", label: "Stock history", href: `/w/${slug}/inventory/movements` },
     ...(opts.transfers ? [{ key: "transfers", label: "Transfers", href: `/w/${slug}/inventory/transfers` }] : []),
+    ...(opts.scan ? [{ key: "scan", label: "Scan", href: `/w/${slug}/inventory/scan` }] : []),
+    ...(opts.counts ? [{ key: "counts", label: "Stock counts", href: `/w/${slug}/inventory/counts` }] : []),
+  ];
+}
+
+export function barcodeTabs(slug: string, opts: { print: boolean }) {
+  return [
+    { key: "overview", label: "Overview", href: `/w/${slug}/barcodes` },
+    { key: "items", label: "Items", href: `/w/${slug}/barcodes/items` },
+    ...(opts.print
+      ? [
+          { key: "print", label: "Print labels", href: `/w/${slug}/barcodes/print` },
+          { key: "history", label: "Print history", href: `/w/${slug}/barcodes/history` },
+        ]
+      : []),
   ];
 }
 

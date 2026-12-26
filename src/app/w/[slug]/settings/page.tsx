@@ -6,7 +6,7 @@ import { AccountCard } from "@/components/auth/AccountCard";
 import { ShopLogo } from "@/components/onboarding/ShopLogo";
 import { Container } from "@/components/ui/Container";
 import { can, requireWorkspace } from "@/lib/rbac/context";
-import { PERMISSIONS, ROLE_PERMISSIONS, ROLE_SUMMARY } from "@/lib/rbac/permissions";
+import { PERMISSIONS, ROLE_SUMMARY } from "@/lib/rbac/permissions";
 import { DEFAULT_ACCENT, cityLine, formatMobile } from "@/lib/shop/branding";
 import { BRANCH_MODES, BUSINESS_TYPES, GST_STATUSES, LANGUAGES, TIMEZONES } from "@/lib/shop/constants";
 import { Branch } from "@/models/Branch";
@@ -64,7 +64,7 @@ async function Settings({ params }: Pick<PageProps<"/w/[slug]/settings">, "param
           <InfoCard icon={KeyRound} title="Your access">
             <p className="text-sm text-ink-soft">{ROLE_SUMMARY[ctx.role]}</p>
             <ul className="mt-3 space-y-1.5 text-sm">
-              {ROLE_PERMISSIONS[ctx.role]
+              {[...ctx.permissions]
                 .filter((p) => p !== "workspace.view")
                 .map((p) => (
                   <li key={p} className="flex items-start gap-2 text-ink">

@@ -1,9 +1,9 @@
 /**
  * The workspace's modules: one list drives the sidebar, the mobile menu and
  * the "not available yet" pages. Pure data, safe on the client. Access is
- * still decided on the server, from the member's role, on every request.
+ * still decided on the server, from the member's permissions, on every request.
  */
-import { hasPermission, type Role } from "@/lib/rbac/permissions";
+import type { Permission } from "@/lib/rbac/permissions";
 
 export const MODULE_GROUPS = [
   { key: "overview", label: "Overview" },
@@ -19,6 +19,7 @@ export type ModuleKey =
   | "dashboard"
   | "products"
   | "inventory"
+  | "barcodes"
   | "purchases"
   | "suppliers"
   | "billing"
@@ -33,6 +34,8 @@ export type ModuleKey =
   | "settings"
   | "solescan";
 
+type Has = (permission: Permission) => boolean;
+
 export type ModuleDef = {
   key: ModuleKey;
   label: string;
@@ -41,12 +44,12 @@ export type ModuleDef = {
   path: string;
   /** false: the module is planned but not built; its page says so. */
   live: boolean;
-  allowed: (role: Role) => boolean;
+  allowed: (has: Has) => boolean;
   /** For planned modules: what it will cover, in one or two plain sentences. */
   planned?: string;
 };
 
-const reports = (role: Role) => hasPermission(role, "reports.all") || hasPermission(role, "reports.branch");
+const reports = (has: Has) => has("reports.all") || has("reports.branch");
 
 export const MODULES: readonly ModuleDef[] = [
   { key: "dashboard", label: "Dashboard", group: "overview", path: "", live: true, allowed: () => true },
@@ -57,7 +60,7 @@ export const MODULES: readonly ModuleDef[] = [
     group: "operations",
     path: "/products",
     live: true,
-    allowed: (r) => hasPermission(r, "inventory.view"),
+    allowed: (has) => has("inventory.view"),
     planned: "Your footwear catalogue: brands, styles and colours, with every size kept as its own item so stock and sales stay accurate.",
   },
   {
@@ -66,16 +69,17 @@ export const MODULES: readonly ModuleDef[] = [
     group: "operations",
     path: "/inventory",
     live: true,
-    allowed: (r) => hasPermission(r, "inventory.view"),
+    allowed: (has) => has("inventory.view"),
     planned: "Stock by size and colour at each branch, low-stock alerts, and transfers between branches.",
   },
+  { key: "barcodes", label: "Barcodes & labels", group: "operations", path: "/barcodes", live: true, allowed: (has) => has("labels.print") || has("barcodes.manage") },
   {
     key: "purchases",
     label: "Purchases",
     group: "operations",
     path: "/purchases",
     live: true,
-    allowed: (r) => hasPermission(r, "purchases.view"),
+    allowed: (has) => has("purchases.view"),
   },
   {
     key: "suppliers",
@@ -83,7 +87,7 @@ export const MODULES: readonly ModuleDef[] = [
     group: "operations",
     path: "/suppliers",
     live: true,
-    allowed: (r) => hasPermission(r, "suppliers.view"),
+    allowed: (has) => has("suppliers.view"),
   },
   {
     key: "billing",
@@ -91,18 +95,18 @@ export const MODULES: readonly ModuleDef[] = [
     group: "operations",
     path: "/billing",
     live: true,
-    allowed: (r) => hasPermission(r, "billing.operate"),
+    allowed: (has) => has("billing.operate"),
   },
-  { key: "sales", label: "Sales", group: "operations", path: "/sales", live: true, allowed: (r) => hasPermission(r, "sales.view") },
+  { key: "sales", label: "Sales", group: "operations", path: "/sales", live: true, allowed: (has) => has("sales.view") },
   {
     key: "returns",
     label: "Returns",
     group: "operations",
     path: "/returns",
     live: true,
-    allowed: (r) => hasPermission(r, "returns.operate"),
+    allowed: (has) => has("returns.operate"),
   },
-  { key: "customers", label: "Customers", group: "operations", path: "/customers", live: true, allowed: (r) => hasPermission(r, "customers.manage") },
+  { key: "customers", label: "Customers", group: "operations", path: "/customers", live: true, allowed: (has) => has("customers.manage") },
 
   {
     key: "reports",
@@ -123,9 +127,9 @@ export const MODULES: readonly ModuleDef[] = [
     planned: "Suggestions based on your own sales and stock history, such as sizes to reorder and styles that are not selling.",
   },
 
-  { key: "branches", label: "Branches", group: "management", path: "/branches", live: true, allowed: (r) => hasPermission(r, "branches.view") },
-  { key: "team", label: "Team", group: "management", path: "/team", live: true, allowed: (r) => hasPermission(r, "members.view") },
-  { key: "activity", label: "Activity log", group: "management", path: "/activity", live: true, allowed: (r) => hasPermission(r, "audit.view") },
+  { key: "branches", label: "Branches", group: "management", path: "/branches", live: true, allowed: (has) => has("branches.view") },
+  { key: "team", label: "Team", group: "management", path: "/team", live: true, allowed: (has) => has("members.view") },
+  { key: "activity", label: "Activity log", group: "management", path: "/activity", live: true, allowed: (has) => has("audit.view") },
   { key: "settings", label: "Settings", group: "management", path: "/settings", live: true, allowed: () => true },
 
   {
@@ -134,14 +138,14 @@ export const MODULES: readonly ModuleDef[] = [
     group: "integrations",
     path: "/solescan",
     live: false,
-    allowed: (r) => hasPermission(r, "inventory.view"),
-    planned: "Connects the SoleScan foot scanner at the counter, so its size reading can be used when choosing a product.",
+    allowed: (has) => has("inventory.view"),
+    planned: "Pairs SoleScan barcode scanners with your branches, so their scans reach the counter and stock counts directly.",
   },
 ];
 
-/** Modules the role may open, as plain data for the client navigation. */
-export function navFor(role: Role) {
-  return MODULES.filter((m) => m.allowed(role)).map(({ key, label, group, path, live }) => ({ key, label, group, path, live }));
+/** Modules the member may open, as plain data for the client navigation. */
+export function navFor(permissions: ReadonlySet<Permission>) {
+  return MODULES.filter((m) => m.allowed((p) => permissions.has(p))).map(({ key, label, group, path, live }) => ({ key, label, group, path, live }));
 }
 
 export type NavItem = ReturnType<typeof navFor>[number];

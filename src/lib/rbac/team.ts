@@ -11,7 +11,7 @@ import { ShopMembership } from "@/models/ShopMembership";
 import { User } from "@/models/User";
 import { audit } from "./audit";
 import type { WorkspaceContext } from "./context";
-import { ROLE_LABELS, isRole, type InvitableRole, type Role } from "./permissions";
+import { GRANTABLE, ROLE_LABELS, isRole, type InvitableRole, type Permission, type Role } from "./permissions";
 
 /**
  * Team management. Callers authorize first (authorize(slug, permission));
@@ -301,7 +301,7 @@ export async function pendingInvitationsFor(email: string) {
 
 const activeOwnerCount = (shopId: Types.ObjectId) => ShopMembership.countDocuments({ shopId, role: "owner", status: "active" });
 
-export async function updateMember(ctx: WorkspaceContext, input: { memberId: string; role: Role; branchIds: string[] }): Promise<Outcome> {
+export async function updateMember(ctx: WorkspaceContext, input: { memberId: string; role: Role; branchIds: string[]; extraPermissions?: string[] }): Promise<Outcome> {
   const member = await ShopMembership.findOne({ _id: oid(input.memberId), shopId: ctx.shop.id }).lean();
   if (!member || !isRole(member.role)) return { ok: false, message: "This member was not found." };
 
@@ -310,18 +310,22 @@ export async function updateMember(ctx: WorkspaceContext, input: { memberId: str
     return { ok: false, field: "branchIds", message: "Choose active branches of this shop." };
   }
 
+  const allowed = GRANTABLE[input.role] as readonly string[];
+  const before = (member.extraPermissions ?? []).filter((p) => (GRANTABLE[member.role as Role] as readonly string[]).includes(p));
+  const extraPermissions = allowed.filter((p) => (input.extraPermissions ?? before).includes(p));
+
   const demotingOwner = member.role === "owner" && input.role !== "owner";
   if (demotingOwner && member.status === "active" && (await activeOwnerCount(ctx.shop.id)) <= 1) {
     return { ok: false, field: "role", message: "A shop needs at least one owner. Make someone else an owner first." };
   }
 
   // Conditional on the role we read, so two concurrent edits cannot both apply blindly.
-  const result = await ShopMembership.updateOne({ _id: member._id, shopId: ctx.shop.id, role: member.role }, { role: input.role, branchIds });
+  const result = await ShopMembership.updateOne({ _id: member._id, shopId: ctx.shop.id, role: member.role }, { role: input.role, branchIds, extraPermissions });
   if (result.matchedCount === 0) return { ok: false, message: "This member changed in the meantime. Reload and try again." };
 
   // Two owners demoting each other at the same moment: undo if no owner is left.
   if (demotingOwner && (await activeOwnerCount(ctx.shop.id)) === 0) {
-    await ShopMembership.updateOne({ _id: member._id }, { role: member.role, branchIds: member.branchIds });
+    await ShopMembership.updateOne({ _id: member._id }, { role: member.role, branchIds: member.branchIds, extraPermissions: member.extraPermissions ?? [] });
     return { ok: false, field: "role", message: "A shop needs at least one owner." };
   }
 
@@ -330,10 +334,13 @@ export async function updateMember(ctx: WorkspaceContext, input: { memberId: str
   if (member.role !== input.role) {
     await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "member.role_changed", targetType: "member", targetId: input.memberId, targetLabel: label, details: { from: member.role, to: input.role } });
   }
-  const before = (member.branchIds ?? []).map(String).sort().join(",");
+  const branchesBefore = (member.branchIds ?? []).map(String).sort().join(",");
   const after = branchIds.map(String).sort().join(",");
-  if (before !== after) {
+  if (branchesBefore !== after) {
     await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "member.branches_changed", targetType: "member", targetId: input.memberId, targetLabel: label, details: { from: member.branchIds?.map(String) ?? [], to: branchIds.map(String) } });
+  }
+  if ([...before].sort().join() !== [...extraPermissions].sort().join()) {
+    await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "member.permissions_changed", targetType: "member", targetId: input.memberId, targetLabel: label, details: { from: before, to: extraPermissions } });
   }
   return { ok: true, message: "Member updated." };
 }
@@ -378,6 +385,7 @@ export type MemberRow = {
   role: Role;
   status: "active" | "suspended";
   branchIds: string[];
+  extraPermissions: Permission[];
   isYou: boolean;
 };
 
@@ -401,6 +409,7 @@ export async function listMembers(ctx: WorkspaceContext): Promise<MemberRow[]> {
       role: m.role as Role,
       status: m.status === "suspended" ? ("suspended" as const) : ("active" as const),
       branchIds: (m.branchIds ?? []).map(String),
+      extraPermissions: GRANTABLE[m.role as Role].filter((p) => (m.extraPermissions ?? []).includes(p)),
       isYou: String(m.userId) === ctx.userId,
     }))
     .sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name));

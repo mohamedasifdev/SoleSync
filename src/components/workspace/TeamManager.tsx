@@ -4,7 +4,7 @@ import { Mail, Pencil, Power, RotateCw, Send, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { inviteMemberAction, resendInvitationAction, revokeInvitationAction, setMemberStatusAction, updateMemberAction } from "@/app/actions/workspace";
 import { cn } from "@/lib/cn";
-import { INVITABLE_ROLES, ROLES, ROLE_LABELS, ROLE_SUMMARY, type Role } from "@/lib/rbac/permissions";
+import { GRANTABLE, INVITABLE_ROLES, PERMISSIONS, ROLES, ROLE_LABELS, ROLE_SUMMARY, type Permission, type Role } from "@/lib/rbac/permissions";
 import type { InvitationRow, MemberRow } from "@/lib/rbac/team";
 import { BranchPicker, Notice, RoleBadge, SelectInput, StatusBadge, TextInput, dangerSmall, primarySmall, secondarySmall, useRunner } from "./ui";
 
@@ -86,6 +86,7 @@ function MemberItem({ slug, member, branches, canManage }: { slug: string; membe
   const [editing, setEditing] = useState(false);
   const [role, setRole] = useState<Role>(member.role);
   const [branchIds, setBranchIds] = useState(member.branchIds);
+  const [extra, setExtra] = useState<Permission[]>(member.extraPermissions);
   const { pending, result, run } = useRunner();
   const errors = result?.fieldErrors ?? {};
   const editable = canManage && !member.isYou;
@@ -111,6 +112,8 @@ function MemberItem({ slug, member, branches, canManage }: { slug: string; membe
       <p className="mt-2 ps-13 text-sm text-ink-soft">
         {member.role === "owner" ? "All branches" : branchNames(member.branchIds, branches) || "No active branch"}
       </p>
+
+      {member.extraPermissions.length > 0 && <p className="mt-1 ps-13 text-sm text-muted">Also allowed: {member.extraPermissions.map((p) => PERMISSIONS[p].toLowerCase()).join("; ")}</p>}
 
       {editable && !editing && (
         <div className="mt-3 flex flex-wrap gap-2 ps-13">
@@ -148,7 +151,7 @@ function MemberItem({ slug, member, branches, canManage }: { slug: string; membe
           onSubmit={(e) => {
             e.preventDefault();
             if (role === "owner" && member.role !== "owner" && !confirm(`Make ${member.name} a shop owner? Owners have full access, including managing the team.`)) return;
-            run(() => updateMemberAction(slug, { memberId: member.id, role, branchIds: role === "owner" ? [] : branchIds }), () => setEditing(false));
+            run(() => updateMemberAction(slug, { memberId: member.id, role, branchIds: role === "owner" ? [] : branchIds, extraPermissions: extra.filter((p) => GRANTABLE[role].includes(p)) }), () => setEditing(false));
           }}
         >
           <div className="flex items-start justify-between gap-3">
@@ -167,6 +170,7 @@ function MemberItem({ slug, member, branches, canManage }: { slug: string; membe
                 setEditing(false);
                 setRole(member.role);
                 setBranchIds(member.branchIds);
+                setExtra(member.extraPermissions);
               }}
               className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-white"
               aria-label="Cancel editing"
@@ -179,6 +183,17 @@ function MemberItem({ slug, member, branches, canManage }: { slug: string; membe
             <div className="mt-3">
               <BranchPicker branches={branches} value={branchIds} onChange={setBranchIds} error={errors.branchIds} />
             </div>
+          )}
+          {GRANTABLE[role].length > 0 && (
+            <fieldset className="mt-4">
+              <legend className="text-sm font-semibold text-ink">Also allow</legend>
+              {GRANTABLE[role].map((p) => (
+                <label key={p} className="mt-1 flex min-h-9 items-center gap-2.5 text-sm text-ink-soft">
+                  <input type="checkbox" checked={extra.includes(p)} onChange={(e) => setExtra(e.target.checked ? [...extra, p] : extra.filter((x) => x !== p))} className="size-4 shrink-0 accent-forest-800" />
+                  {PERMISSIONS[p]}
+                </label>
+              ))}
+            </fieldset>
           )}
           {result && !result.ok && <Notice result={result} className="mt-3" />}
           <div className="mt-4 flex justify-end">

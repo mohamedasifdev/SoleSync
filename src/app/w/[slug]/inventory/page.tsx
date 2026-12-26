@@ -9,6 +9,7 @@ import { MovementTable } from "@/components/inventory/MovementTable";
 import { Container } from "@/components/ui/Container";
 import { inputClass, primarySmall, secondarySmall } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
+import { inventoryAccess } from "@/lib/inventory/access";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { countFormat, formatPaise } from "@/lib/inventory/constants";
 import { inventoryOverview, recentMovements } from "@/lib/inventory/stock";
@@ -72,7 +73,7 @@ async function Overview({ params, searchParams }: Pick<PageProps<"/w/[slug]/inve
           </>
         }
       />
-      <SubNav label="Inventory sections" current="overview" items={inventoryTabs(ctx.shop.slug, { transfers: transfers || can(ctx, "inventory.manage") })} />
+      <SubNav label="Inventory sections" current="overview" items={inventoryTabs(ctx.shop.slug, inventoryAccess(ctx))} />
 
       {o.scope.branches.length > 1 && (
         <FilterForm action={`${base}/inventory`} className="mt-5 flex items-center gap-2">

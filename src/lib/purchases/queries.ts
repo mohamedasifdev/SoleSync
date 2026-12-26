@@ -1,4 +1,5 @@
 import "server-only";
+import { productsByBarcode } from "@/lib/inventory/products";
 import { Types } from "mongoose";
 import { compareSizes, normalizeKey } from "@/lib/inventory/constants";
 import { can, type WorkspaceContext } from "@/lib/rbac/context";
@@ -449,7 +450,7 @@ export async function searchItems(ctx: WorkspaceContext, q: string, branchId: st
   const byCode = await ProductVariant.find({ shopId: ctx.shop.id, $or: [{ sku: new RegExp(`^${escapeRegex(term.toUpperCase())}`) }, { barcode: term }] }).select("productId").limit(50).lean();
   return pickProducts(
     ctx,
-    { status: { $ne: "archived" }, $or: [{ searchText: new RegExp(escapeRegex(term.toLowerCase()), "i") }, { _id: { $in: byCode.map((v) => v.productId) } }] },
+    { status: { $ne: "archived" }, $or: [{ searchText: new RegExp(escapeRegex(term.toLowerCase()), "i") }, { _id: { $in: [...byCode.map((v) => v.productId), ...(await productsByBarcode(ctx.shop.id, term))] } }] },
     branchId,
     8,
   );

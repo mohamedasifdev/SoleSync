@@ -54,6 +54,12 @@ export function describeActivity(a: AuditRow) {
       return `transferred ${String(a.details?.pairs ?? "")} pairs (${t})`;
     case "stock.imported":
       return `imported ${String(a.details?.products ?? 0)} products from ${t}`;
+    case "barcode.changed":
+    case "label.changed":
+    case "count.changed":
+      return `${String(a.details?.change ?? "changed")} ${t}`;
+    case "member.permissions_changed":
+      return `changed what ${t} may do`;
     case "supplier.changed":
       return `${String(a.details?.change ?? "changed")} supplier ${t}`;
     case "purchase.recorded":

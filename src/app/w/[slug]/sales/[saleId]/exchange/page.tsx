@@ -48,6 +48,7 @@ async function Content({ params }: PageProps<"/w/[slug]/sales/[saleId]/exchange"
           defaultMethod={paidBy}
           lines={s.lines.map((l, line) => ({
             line,
+            variantId: l.variantId,
             productName: l.productName,
             articleNumber: l.articleNumber,
             colour: l.colour,

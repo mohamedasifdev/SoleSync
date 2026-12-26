@@ -10,8 +10,8 @@ export function receiptUrl(t: ReceiptTarget, what: "print" | "pdf", o: Paper & {
   return `/api/w/${t.slug}/receipts/${t.kind}/${t.id}/${what}${q ? `?${q}` : ""}`;
 }
 
-/** Phones and tablets cannot print a frame reliably, so there the bill opens in its own tab, which prints itself. */
-const usesOwnTab = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+/** Phones and tablets cannot print a frame reliably, so there the document opens in its own tab, which prints itself. */
+export const usesOwnTab = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 export async function printReceipt(t: ReceiptTarget, paper: Paper, host: HTMLElement) {
   if (usesOwnTab()) {
@@ -19,11 +19,16 @@ export async function printReceipt(t: ReceiptTarget, paper: Paper, host: HTMLEle
     if (!window.open(receiptUrl(t, "print", { ...paper, view: "page", auto: "1" }), "_blank")) throw new Error("The browser blocked the print page. Allow pop-ups for SoleSync, then try again.");
     return;
   }
-  const res = await fetch(receiptUrl(t, "print", paper), { cache: "no-store" });
-  if (!res.ok) throw new Error("The bill could not be loaded for printing. Try again.");
+  await printFrame(receiptUrl(t, "print", paper), "Bill to print", host);
+}
+
+/** Loads a printable page into a frame off the screen and opens the print window for that frame alone. */
+export async function printFrame(url: string, title: string, host: HTMLElement) {
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`${title.split(" ")[0]} could not be loaded for printing. Try again.`);
   const html = await res.text();
   const frame = document.createElement("iframe");
-  frame.title = "Bill to print";
+  frame.title = title;
   frame.tabIndex = -1;
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;border:0";
@@ -32,9 +37,9 @@ export async function printReceipt(t: ReceiptTarget, paper: Paper, host: HTMLEle
     frame.srcdoc = html;
     host.replaceChildren(frame);
   });
-  const view = frame.contentWindow as (Window & { receiptReady?: Promise<unknown> }) | null;
+  const view = frame.contentWindow as (Window & { receiptReady?: Promise<unknown>; labelsReady?: Promise<unknown> }) | null;
   if (!view) throw new Error("The print window could not be opened.");
-  await view.receiptReady;
+  await (view.receiptReady ?? view.labelsReady);
   view.focus();
   view.print();
 }

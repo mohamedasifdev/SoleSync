@@ -20,7 +20,7 @@ export function Shell({ children }: { children: ReactNode }) {
 export type FilterSelect = { name: string; label: string; value: string; options: readonly { value: string; label: string }[] };
 
 /** Search and select filters kept in the URL. */
-export function Filters({ action, q, placeholder, selects = [], hidden }: { action: string; q?: string; placeholder: string; selects?: FilterSelect[]; hidden?: Record<string, string> }) {
+export function Filters({ action, q, placeholder, selects = [], texts = [], hidden }: { action: string; q?: string; placeholder: string; selects?: FilterSelect[]; /** Short extra text filters, such as a size. */ texts?: { name: string; label: string; value: string }[]; hidden?: Record<string, string> }) {
   return (
     <FilterForm action={action} className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
       {Object.entries(hidden ?? {}).map(([name, value]) => (
@@ -31,13 +31,16 @@ export function Filters({ action, q, placeholder, selects = [], hidden }: { acti
         <input type="search" name="q" defaultValue={q} placeholder={placeholder} aria-label={placeholder} className={cn(inputClass, "h-10 ps-10")} />
       </div>
       {selects.map((s) => (
-        <select key={s.name} name={s.name} defaultValue={s.value} aria-label={s.label} className={cn(inputClass, "h-10 w-auto max-w-full grow pe-8 sm:grow-0")}>
+        <select key={s.name} name={s.name} defaultValue={s.value} aria-label={s.label} className={cn(inputClass, "h-10 w-auto! max-w-full grow pe-8 sm:grow-0")}>
           {s.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>
+      ))}
+      {texts.map((t) => (
+        <input key={t.name} name={t.name} defaultValue={t.value} aria-label={t.label} placeholder={t.label} maxLength={40} className={cn(inputClass, "h-10 w-28! grow sm:grow-0")} />
       ))}
       <button type="submit" className={cn(secondarySmall, "h-10")}>
         Search

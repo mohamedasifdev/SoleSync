@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Check, Plus, X } from "lucide-react";
+import { AlertCircle, Check, Plus, ScanBarcode, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { createBrandAction, createProductAction, updateProductAction, type InventoryResult } from "@/app/actions/inventory";
@@ -18,6 +18,7 @@ import {
   rupeesToPaise,
 } from "@/lib/inventory/constants";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
+import { BarcodeGrid } from "@/components/barcodes/BarcodeGrid";
 import { ImageUploader, type FormImage } from "./ImageUploader";
 import { Swatch } from "./kit";
 
@@ -61,6 +62,7 @@ export function ProductForm({
   openingBranches,
   defaultBranchId,
   lockedVariants,
+  barcodes: savedBarcodes,
 }: {
   slug: string;
   productId?: string;
@@ -71,6 +73,8 @@ export function ProductForm({
   defaultBranchId?: string | null;
   /** Edit: "size|colour" keys that have stock and cannot be removed. */
   lockedVariants?: Record<string, number>;
+  /** Edit: manufacturer barcodes by "SIZE|COLOUR" key. */
+  barcodes?: Record<string, string>;
 }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
@@ -78,6 +82,8 @@ export function ProductForm({
   const [images, setImages] = useState<FormImage[]>(() => initial.images.map((i) => ({ key: i.id, id: i.id, url: i.url, preview: null, progress: 100, error: null, fresh: false })));
   const [openingBranch, setOpeningBranch] = useState(defaultBranchId ?? openingBranches?.[0]?.id ?? "");
   const [opening, setOpening] = useState<Record<string, string>>({});
+  const [codes, setCodes] = useState<Record<string, string>>(savedBarcodes ?? {});
+  const [showCodes, setShowCodes] = useState(false);
   const [result, setResult] = useState<InventoryResult | null>(null);
   const [pending, start] = useTransition();
   const errors = result?.fieldErrors ?? {};
@@ -124,7 +130,14 @@ export function ProductForm({
 
   function submit() {
     if (uploading) return setResult({ ok: false, message: "Wait for the images to finish uploading." });
-    const product = { ...v, sizes: sortedSizes, images: images.filter((i) => i.id).map((i) => i.id!) };
+    // Only barcodes that were typed or changed are sent, for sizes and colours still on the form.
+    const barcodes = sortedSizes.flatMap((size) =>
+      v.colours.flatMap((c) => {
+        const code = (codes[codeKey(size, c.name)] ?? "").trim();
+        return code === (savedBarcodes?.[codeKey(size, c.name)] ?? "") ? [] : [{ size, colour: c.name, code }];
+      }),
+    );
+    const product = { ...v, sizes: sortedSizes, barcodes, images: images.filter((i) => i.id).map((i) => i.id!) };
     const cells = openingBranch
       ? Object.entries(opening)
           .filter(([, q]) => Number(q) > 0)
@@ -150,6 +163,7 @@ export function ProductForm({
     });
   }
 
+  const codeErrors = Object.keys(errors).some((k) => k.startsWith("barcode:"));
   const errorList = Object.entries(errors).filter(([, m]) => m);
 
   return (
@@ -361,6 +375,19 @@ export function ProductForm({
             </p>
           </Section>
 
+          {variantCount > 0 && (
+            <Section title="Manufacturer barcodes (optional)" description="SoleSync gives every size and colour its own shop barcode. If the box already has a barcode, link it here and scanning the box finds the right size.">
+              {showCodes || codeErrors ? (
+                <BarcodeGrid sizes={sortedSizes} colours={v.colours} cellId={codeKey} values={codes} onChange={setCodes} errors={Object.fromEntries(Object.entries(errors).flatMap(([k, m]) => (k.startsWith("barcode:") ? [[k.slice(8), m]] : [])))} />
+              ) : (
+                <button type="button" onClick={() => setShowCodes(true)} className={secondarySmall}>
+                  <ScanBarcode className="size-4" aria-hidden="true" />
+                  {Object.values(codes).some(Boolean) ? "Change box barcodes" : "Add box barcodes"}
+                </button>
+              )}
+            </Section>
+          )}
+
           {!productId && openingBranches && openingBranches.length > 0 && variantCount > 0 && (
             <Section title="Opening stock (optional)" description="Pairs you already have on the shelf. Recorded as opening stock in the stock history. You can also add stock later.">
               {openingBranches.length > 1 && (
@@ -416,6 +443,8 @@ export function ProductForm({
     </form>
   );
 }
+
+const codeKey = (size: string, colour: string) => `${normalizeKey(size)}|${normalizeKey(colour)}`;
 
 function isLocked(locked: Record<string, number> | undefined, size: string | null, colour: string | null) {
   if (!locked) return false;

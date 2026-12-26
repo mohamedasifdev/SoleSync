@@ -3,18 +3,22 @@
 import { ArrowRight, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { searchVariantsAction, transferStockAction, type InventoryResult } from "@/app/actions/inventory";
+import { ScanBar } from "@/components/scanner/ScanBar";
 import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import { countFormat } from "@/lib/inventory/constants";
 import type { VariantPick } from "@/lib/inventory/products";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
-import { Swatch, Thumb, newRequestKey } from "./kit";
+import type { ScanItem } from "@/lib/scanning/contract";
+import { Dialog, Swatch, Thumb, newRequestKey } from "./kit";
 
+type Draft = { from: string; to: string; note: string; lines: Line[]; key: string };
 type Line = { variantId: string; quantity: number; label: string; sku: string; available: number; hex: string };
 
 /**
  * New transfer: pick the two branches, find products and enter pairs per
- * size and colour (limited to what the source branch has), then confirm.
+ * size and colour (limited to what the source branch has) or scan them, look
+ * the list over, then confirm. An unfinished list is kept in this browser.
  * The server applies the whole transfer or none of it.
  */
 export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { slug: string; branches: { id: string; name: string }[]; initialQuery?: string; defaultFrom?: string | null }) {
@@ -29,6 +33,50 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
   const [key, setKey] = useState(newRequestKey);
   const [result, setResult] = useState<InventoryResult | null>(null);
   const [pending, start] = useTransition();
+  const [review, setReview] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const loaded = useRef(false);
+  const store = `ss_transfer_${slug}`;
+
+  // An unfinished list from earlier, unless its branches are gone. Its request key comes too: if it did go through, sending it again changes nothing.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (loaded.current) return;
+      loaded.current = true;
+      try {
+        const d = JSON.parse(localStorage.getItem(store) ?? "null") as Draft | null;
+        const has = (id: string) => branches.some((b) => b.id === id);
+        if (!d?.lines?.length || !has(d.from) || !has(d.to) || initialQuery) return;
+        setFrom(d.from);
+        setTo(d.to);
+        setNote(d.note);
+        setLines(d.lines);
+        setKey(d.key);
+        setRestored(true);
+      } catch {}
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [store, branches, initialQuery]);
+  useEffect(() => {
+    if (!loaded.current) return;
+    try {
+      if (lines.length) localStorage.setItem(store, JSON.stringify({ from, to, note, lines, key } satisfies Draft));
+      else localStorage.removeItem(store);
+    } catch {}
+  }, [store, from, to, note, lines, key]);
+
+  const fromName = branches.find((b) => b.id === from)?.name;
+  const toName = branches.find((b) => b.id === to)?.name;
+
+  function onScan(i: ScanItem) {
+    const have = lines.find((l) => l.variantId === i.variantId)?.quantity ?? 0;
+    if (have >= i.stock) return { tone: "bad" as const, text: i.stock ? `${fromName} has only ${i.stock}, all on the list.` : `None in stock at ${fromName}.` };
+    setResult(null);
+    setLines((prev) =>
+      have ? prev.map((l) => (l.variantId === i.variantId ? { ...l, quantity: l.quantity + 1, available: i.stock } : l)) : [...prev, { variantId: i.variantId, quantity: 1, label: `${i.articleNumber} ${i.productName}: ${i.colour}, ${i.size}`, sku: i.sku, available: i.stock, hex: i.colourHex }],
+    );
+    return { tone: "good" as const, text: `${have + 1} of ${i.stock} on the list.` };
+  }
   const seq = useRef(0);
 
   const term = q.trim();
@@ -64,9 +112,8 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
     setDraft({});
   }
 
+  const over = lines.some((l) => l.quantity > l.available || l.quantity < 1);
   const total = lines.reduce((s, l) => s + l.quantity, 0);
-  const fromName = branches.find((b) => b.id === from)?.name;
-  const toName = branches.find((b) => b.id === to)?.name;
 
   function submit() {
     start(async () => {
@@ -74,7 +121,9 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
         () => ({ ok: false, message: "We couldn't reach the server. Check the transfer list before trying again; a repeated request is never applied twice." }) as InventoryResult,
       );
       setResult(r);
+      setReview(false);
       if (r.ok) {
+        setRestored(false);
         setLines([]);
         setNote("");
         setQ("");
@@ -117,6 +166,9 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
           </select>
         </div>
       </div>
+
+      {from && <ScanBar slug={slug} branchId={from} workflow="transfer" manual={false} enabled={!review && !pending} hint={`Scan the pairs leaving ${fromName}.`} onItem={onScan} className="mt-5 shadow-none ring-1 ring-line" />}
+      {restored && lines.length > 0 && <p className="mt-3 rounded-xl bg-mint-50 px-3 py-2 text-sm text-ink-soft">This is your unfinished transfer. Stock is checked again when you confirm it.</p>}
 
       <div className="relative mt-5">
         <label htmlFor="tr-search" className="text-sm font-semibold text-ink">
@@ -197,7 +249,7 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
           )}
         </h3>
         {lines.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Search above and add the sizes you are sending.</p>
+          <p className="mt-2 text-sm text-muted">Scan the pairs, or search above and add the sizes you are sending.</p>
         ) : (
           <ul className="mt-2 divide-y divide-line rounded-xl ring-1 ring-line">
             {lines.map((l) => (
@@ -207,7 +259,15 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
                   <span className="block truncate text-ink">{l.label}</span>
                   <span className="font-mono text-[11px] text-muted">{l.sku}</span>
                 </span>
-                <span className="font-semibold text-ink tabular-nums">{l.quantity}</span>
+                <span className="text-xs text-muted">of {l.available}</span>
+                <input
+                  inputMode="numeric"
+                  aria-label={`Pairs of ${l.label}`}
+                  aria-invalid={l.quantity > l.available || l.quantity < 1 || undefined}
+                  value={l.quantity || ""}
+                  onChange={(e) => setLines((p) => p.map((x) => (x.variantId === l.variantId ? { ...x, quantity: Number(e.target.value.replace(/\D/g, "").slice(0, 5)) } : x)))}
+                  className="h-9 w-14 rounded-lg bg-white text-center font-semibold text-ink tabular-nums ring-1 ring-line focus:ring-2 focus:ring-mint-500 focus:outline-none aria-invalid:ring-critical"
+                />
                 <button type="button" onClick={() => setLines((p) => p.filter((x) => x.variantId !== l.variantId))} className="inline-flex size-8 items-center justify-center rounded-full text-critical hover:bg-critical-soft" aria-label={`Remove ${l.label}`}>
                   <Trash2 className="size-4" aria-hidden="true" />
                 </button>
@@ -220,13 +280,41 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
         </label>
         <input id="tr-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Sent with Ravi, delivery van" className={cn(inputClass, "mt-1.5")} />
         <div className="mt-4 flex justify-end">
-          <button type="button" className={primarySmall} disabled={pending || lines.length === 0 || !to || from === to} onClick={submit}>
-            {pending && <LatticeLoader className="size-4" />}
-            {pending ? "Transferring…" : `Transfer ${total} ${total === 1 ? "pair" : "pairs"}`}
+          <button type="button" className={primarySmall} disabled={pending || lines.length === 0 || over || !to || from === to} onClick={() => (setResult(null), setReview(true))}>
+            Review transfer
           </button>
         </div>
         <Notice result={result} className="mt-3" />
       </div>
+      <Dialog
+        open={review}
+        onClose={() => setReview(false)}
+        title={`Send ${countFormat.format(total)} ${total === 1 ? "pair" : "pairs"}?`}
+        description={`From ${fromName} to ${toName}`}
+        footer={
+          <>
+            <button type="button" className={secondarySmall} onClick={() => setReview(false)}>
+              Change list
+            </button>
+            <button type="button" className={primarySmall} disabled={pending} onClick={submit}>
+              {pending && <LatticeLoader className="size-4" />}
+              {pending ? "Transferring…" : `Transfer ${total} ${total === 1 ? "pair" : "pairs"}`}
+            </button>
+          </>
+        }
+      >
+        <ul className="divide-y divide-line text-sm">
+          {lines.map((l) => (
+            <li key={l.variantId} className="flex items-center gap-3 py-2">
+              <Swatch hex={l.hex} />
+              <span className="min-w-0 flex-1 text-ink">{l.label}</span>
+              <span className="font-semibold text-ink tabular-nums">{l.quantity}</span>
+            </li>
+          ))}
+        </ul>
+        {note && <p className="mt-3 text-sm text-ink-soft">Note: {note}</p>}
+        <p className="mt-3 text-sm text-muted">The stock of both branches changes together when you confirm.</p>
+      </Dialog>
     </section>
   );
 }

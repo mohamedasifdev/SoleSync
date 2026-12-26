@@ -27,6 +27,10 @@ export type AuditAction =
   | "catalog.changed"
   | "stock.transferred"
   | "stock.imported"
+  | "barcode.changed"
+  | "label.changed"
+  | "count.changed"
+  | "member.permissions_changed"
   | "supplier.changed"
   | "purchase.recorded"
   | "sale.recorded"
@@ -43,7 +47,7 @@ export async function audit(entry: {
   shopId: Types.ObjectId | null;
   actorId: string;
   action: AuditAction;
-  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "stock" | "supplier" | "purchase" | "sale" | "customer";
+  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "label" | "stock" | "supplier" | "purchase" | "sale" | "customer";
   targetId: string;
   targetLabel?: string;
   details?: Record<string, unknown>;

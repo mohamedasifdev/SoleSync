@@ -1,9 +1,12 @@
 import "server-only";
+import { canonicalKey, codeProblem, detectFormat, typingProblem, writtenForms } from "@/lib/barcodes/codes";
+import { setMainBarcode } from "@/lib/barcodes/registry";
 import { createHash } from "node:crypto";
 import { Types } from "mongoose";
 import { audit } from "@/lib/rbac/audit";
 import type { WorkspaceContext } from "@/lib/rbac/context";
 import { Branch } from "@/models/Branch";
+import { Barcode } from "@/models/Barcode";
 import { Brand } from "@/models/Brand";
 import { Category } from "@/models/Category";
 import { ImportBatch, type ImportBatchDoc } from "@/models/ImportBatch";
@@ -130,7 +133,7 @@ async function parse(ctx: WorkspaceContext, text: string, batchId: Types.ObjectI
   const newCategories = new Set<string>();
 
   const groups = new Map<string, Group>();
-  const barcodes = new Map<string, number>();
+  const barcodes = new Map<string, { row: number; code: string }>();
   const genders = GENDERS.map((g) => g.value as string);
   const systems = SIZE_SYSTEMS.map((s) => s.value as string);
 
@@ -167,7 +170,9 @@ async function parse(ctx: WorkspaceContext, text: string, batchId: Types.ObjectI
     if (r.colour.length > 30) add(n, "colour", "Colour names can be up to 30 characters.");
     if (r.size.length > 12) add(n, "size", "Sizes can be up to 12 characters.");
     if (r.colour_hex && !/^#[0-9a-fA-F]{6}$/.test(r.colour_hex)) add(n, "colour_hex", "Use a colour like #1a2b3c, or leave it empty.");
-    if (r.barcode && !/^[0-9A-Za-z-]{4,32}$/.test(r.barcode)) add(n, "barcode", "Barcodes use 4 to 32 letters, numbers or dashes.");
+    const barcodeProblem = r.barcode ? codeProblem(r.barcode, detectFormat(r.barcode)) : null;
+    if (barcodeProblem) add(n, "barcode", barcodeProblem);
+    else if (r.barcode && typingProblem(r.barcode)) warnings.push(`Row ${n}: the last digit of barcode ${r.barcode} does not match the others. Check it against the box.`);
     if (r.product_name.length > 120) add(n, "product_name", "Product names can be up to 120 characters.");
 
     const qty = r.opening_stock ? Number(r.opening_stock) : 0;
@@ -232,9 +237,11 @@ async function parse(ctx: WorkspaceContext, text: string, batchId: Types.ObjectI
     else if (r.barcode && known.barcode && known.barcode !== r.barcode) add(n, "barcode", "The same size and colour has two different barcodes.");
     else if (r.barcode && !known.barcode) known.barcode = r.barcode;
     if (r.barcode) {
-      const seen = barcodes.get(r.barcode);
+      // Compared as the number it stands for, so a UPC-A and its EAN-13 spelling count as the same barcode.
+      const barcodeKey = canonicalKey(r.barcode);
+      const seen = barcodes.get(barcodeKey)?.row;
       if (seen !== undefined && !(known && known.barcode === r.barcode)) add(n, "barcode", `Barcode also used on row ${seen}.`);
-      else barcodes.set(r.barcode, n);
+      else barcodes.set(barcodeKey, { row: n, code: r.barcode });
     }
     if (branch) {
       if (g.stock.some((s) => s.variantKey === vKey && s.branchId === String(branch._id))) add(n, "", `Size ${r.size} ${r.colour} at ${branch.code} appears twice. Combine the quantities in one row.`);
@@ -244,9 +251,21 @@ async function parse(ctx: WorkspaceContext, text: string, batchId: Types.ObjectI
 
   // Barcodes already used in the shop.
   if (barcodes.size) {
-    const taken = await ProductVariant.find({ shopId: ctx.shop.id, barcode: { $in: [...barcodes.keys()] } }).select("barcode productId").lean();
     const ours = batchId ? new Set((await Product.find({ shopId: ctx.shop.id, importBatchId: batchId }).select("_id").lean()).map((p) => String(p._id))) : new Set<string>();
-    for (const t of taken) if (!ours.has(String(t.productId))) add(barcodes.get(t.barcode)!, "barcode", `Barcode ${t.barcode} is already used by another product in your shop.`);
+    const [typed, registered, skus] = await Promise.all([
+      ProductVariant.find({ shopId: ctx.shop.id, barcode: { $in: [...barcodes.keys()].flatMap(writtenForms) } }).select("barcode productId").lean(),
+      Barcode.find({ shopId: ctx.shop.id, key: { $in: [...barcodes.keys()] } }).select("key productId").lean(),
+      ProductVariant.find({ shopId: ctx.shop.id, sku: { $in: [...barcodes.values()].map((b) => b.code.toUpperCase()) } }).select("sku productId").lean(),
+    ]);
+    const used = new Set([
+      ...typed.filter((t) => !ours.has(String(t.productId))).map((t) => canonicalKey(t.barcode ?? "")),
+      ...registered.filter((t) => !ours.has(String(t.productId))).map((t) => t.key),
+    ]);
+    const usedSkus = new Set(skus.map((s) => s.sku));
+    for (const [key, { row, code }] of barcodes) {
+      if (used.has(key)) add(row, "barcode", `Barcode ${code} is already used by another product in your shop.`);
+      else if (usedSkus.has(code.toUpperCase())) add(row, "barcode", `${code} is the SKU of another item in your shop.`);
+    }
   }
 
   // SKUs that will need a suffix because two colours share a short code.
@@ -342,6 +361,7 @@ export async function runImport(ctx: WorkspaceContext, text: string, fileName: s
   }
 
   const userId = new Types.ObjectId(ctx.userId);
+  const notes: string[] = [];
   for (const g of parsed.groups) {
     const p = g.product;
     let product = (await Product.findOne({ shopId: ctx.shop.id, articleKey: g.key, importBatchId: batchId }).lean()) as ProductDoc | null;
@@ -393,7 +413,10 @@ export async function runImport(ctx: WorkspaceContext, text: string, fileName: s
     const byKey = new Map(all.map((v) => [`${v.sizeKey}|${v.colourKey}`, v]));
     for (const [k, v] of g.variants) {
       const variant = byKey.get(k);
-      if (variant && v.barcode && variant.barcode !== v.barcode) await ProductVariant.updateOne({ _id: variant._id, shopId: ctx.shop.id }, { barcode: v.barcode });
+      if (!variant || !v.barcode || variant.barcode === v.barcode) continue;
+      const linked = await setMainBarcode({ shopId: ctx.shop.id, productId: product._id, variantId: variant._id }, v.barcode, { id: ctx.userId, name: actorName }, "import");
+      // Taken since the file was checked: the product is imported, and the barcode is left for a person to sort out.
+      if (!linked.ok) notes.push(linked.message);
     }
 
     const lines: StockLineInput[] = [];
@@ -441,7 +464,7 @@ export async function runImport(ctx: WorkspaceContext, text: string, fileName: s
     ok: true,
     already: false,
     summary: final,
-    message: `Imported ${final.productsCreated} ${final.productsCreated === 1 ? "product" : "products"} with ${final.variantsCreated} sizes and colours, and ${final.pairsAdded} pairs of opening stock.`,
+    message: `Imported ${final.productsCreated} ${final.productsCreated === 1 ? "product" : "products"} with ${final.variantsCreated} sizes and colours, and ${final.pairsAdded} pairs of opening stock.${notes.length ? ` ${notes.length} ${notes.length === 1 ? "barcode was" : "barcodes were"} not linked: ${notes[0]}` : ""}`,
   };
 }
 

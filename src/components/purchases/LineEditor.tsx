@@ -1,14 +1,16 @@
 "use client";
 
 import { Search, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, useId } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useId } from "react";
 import { searchPurchaseItemsAction } from "@/app/actions/purchasing";
 import { Swatch, Thumb } from "@/components/inventory/kit";
+import { ScanBar, type ScanFeedback } from "@/components/scanner/ScanBar";
 import { inputClass, secondarySmall } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
 import { GST_RATES, compareSizes, countFormat, formatPaise, paiseToInput, rupeesToPaise } from "@/lib/inventory/constants";
 import { percentToBp, type PricedLineInput } from "@/lib/purchases/money";
 import type { PickProduct } from "@/lib/purchases/queries";
+import type { ScanItem } from "@/lib/scanning/contract";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 /**
@@ -84,8 +86,32 @@ export function LineEditor({ slug, branchId, costs, entries, onChange }: { slug:
     setQ("");
   };
 
+  // Looking a new product up takes a moment; what was typed meanwhile must not be lost.
+  const now = useRef(entries);
+  useLayoutEffect(() => {
+    now.current = entries;
+  });
+  const update = (next: Entry[]) => {
+    now.current = next;
+    onChange(next);
+  };
+  const onScan = async (i: ScanItem): Promise<ScanFeedback> => {
+    if (!now.current.some((e) => e.product.productId === i.productId)) {
+      const r = await searchPurchaseItemsAction(slug, i.sku, branchId).catch(() => ({ ok: false, results: [] as PickProduct[] }));
+      const product = r.results.find((p) => p.productId === i.productId);
+      if (!product) return { tone: "bad", text: "This product could not be added. Try again." };
+      if (!now.current.some((e) => e.product.productId === i.productId)) update([...now.current, newEntry(product)]);
+    }
+    const entry = now.current.find((e) => e.product.productId === i.productId)!;
+    if (!entry.product.variants.some((v) => v.id === i.variantId)) return { tone: "bad", text: "This size cannot be bought. Check that it is active." };
+    const n = Math.min(99999, (Number(entry.qty[i.variantId]) || 0) + 1);
+    update(now.current.map((e) => (e.product.productId === i.productId ? { ...e, qty: { ...e.qty, [i.variantId]: String(n) } } : e)));
+    return { tone: "good", text: `${n} ${n === 1 ? "pair" : "pairs"} of this size entered.` };
+  };
+
   return (
     <div className="grid grid-cols-1 gap-4">
+      {branchId && <ScanBar slug={slug} branchId={branchId} workflow="purchase" manual={false} hint="Scan each pair to count it in, or search below." onItem={onScan} className="shadow-none ring-1 ring-line" />}
       <div>
         <label htmlFor={searchId} className="text-sm font-semibold text-ink">
           Add products

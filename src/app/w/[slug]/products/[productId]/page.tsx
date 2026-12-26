@@ -125,9 +125,9 @@ async function ProductDetail({ params, searchParams }: Pick<PageProps<"/w/[slug]
               <h2 id="variants-title" className="text-base font-bold text-ink">
                 Sizes and colours
               </h2>
-              <p className="text-xs text-muted">{p.variants.length} items. SKUs and item codes are used for billing and barcodes.</p>
+              <p className="text-xs text-muted">{p.variants.length} items. Scan or type any of these codes to find the item.</p>
             </div>
-            <VariantList slug={ctx.shop.slug} variants={p.variants} images={p.images} productPrice={p.sellingPrice} productCost={p.purchasePrice} canEdit={manage && p.status !== "archived"} showCost={costs} />
+            <VariantList slug={ctx.shop.slug} product={{ id: p.id, name: p.name, articleNumber: p.articleNumber }} codes={{ manage: can(ctx, "barcodes.manage"), print: can(ctx, "labels.print") }} variants={p.variants} images={p.images} productPrice={p.sellingPrice} productCost={p.purchasePrice} canEdit={manage && p.status !== "archived"} showCost={costs} />
           </section>
 
           <section aria-labelledby="history-title" className="card min-w-0 overflow-hidden">

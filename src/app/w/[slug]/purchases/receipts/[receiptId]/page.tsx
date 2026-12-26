@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FileText, Undo2 } from "lucide-react";
+import { Barcode, FileText, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { reverseReceiptAction } from "@/app/actions/purchasing";
@@ -71,6 +71,12 @@ async function Receipt({ params }: PageProps<"/w/[slug]/purchases/receipts/[rece
                     return reverseReceiptAction(ctx.shop.slug, { requestKey, reason, id: r._id });
                   }}
                 />
+              )}
+              {posted && r.accepted > 0 && can(ctx, "labels.print") && (
+                <Link href={`${w}/barcodes/print?from=receipt&id=${r._id}`} className={secondarySmall}>
+                  <Barcode className="size-4" aria-hidden="true" />
+                  Print labels
+                </Link>
               )}
               <PrintButton />
             </>

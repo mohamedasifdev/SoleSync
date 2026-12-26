@@ -8,6 +8,7 @@ import { MovementTable } from "@/components/inventory/MovementTable";
 import { Container } from "@/components/ui/Container";
 import { inputClass, primarySmall, secondarySmall } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
+import { inventoryAccess } from "@/lib/inventory/access";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { ACTIVE_MOVEMENT_TYPES, movementLabel } from "@/lib/inventory/constants";
 import { listMovements } from "@/lib/inventory/stock";
@@ -69,7 +70,7 @@ async function Movements({ params, searchParams }: Pick<PageProps<"/w/[slug]/inv
           )
         }
       />
-      <SubNav label="Inventory sections" current="movements" items={inventoryTabs(ctx.shop.slug, { transfers: can(ctx, "inventory.transfer") || can(ctx, "inventory.manage") })} />
+      <SubNav label="Inventory sections" current="movements" items={inventoryTabs(ctx.shop.slug, inventoryAccess(ctx))} />
 
       <FilterForm action={base} className="card mt-5 p-3 sm:p-4">
         {product && <input type="hidden" name="product" value={f.product} />}

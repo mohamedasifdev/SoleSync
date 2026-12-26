@@ -20,7 +20,7 @@ const SOFT = "#3d4f47";
 const RULE = "#b9c9c1";
 
 let fonts: Promise<Record<"L" | "LB" | "T" | "TB", Buffer>> | null = null;
-function loadFonts() {
+export function loadFonts() {
   fonts ??= Promise.all(["PlusJakartaSans-Regular", "PlusJakartaSans-Bold", "NotoSansTamil-Regular", "NotoSansTamil-Bold"].map((f) => readFile(path.join(process.cwd(), "assets", "fonts", `${f}.ttf`)))).then(([L, LB, T, TB]) => ({ L, LB, T, TB }));
   // A failed read may be retried on the next request.
   fonts.catch(() => (fonts = null));
@@ -46,7 +46,7 @@ function runs(text: string): Run[] {
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
-class Pen {
+export class Pen {
   y = 0;
   constructor(readonly doc: PDFKit.PDFDocument) {}
 
@@ -159,7 +159,7 @@ async function create(size: [number, number], doc: ReceiptDoc) {
   return pdf;
 }
 
-function finish(pdf: PDFKit.PDFDocument) {
+export function finish(pdf: PDFKit.PDFDocument) {
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
     pdf.on("data", (c: Buffer) => chunks.push(c));

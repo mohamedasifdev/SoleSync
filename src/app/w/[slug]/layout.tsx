@@ -38,7 +38,7 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[s
 async function WorkspaceSidebar({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { ctx } = await requireWorkspace(slug);
-  return <Sidebar slug={ctx.shop.slug} items={navFor(ctx.role)} />;
+  return <Sidebar slug={ctx.shop.slug} items={navFor(ctx.permissions)} />;
 }
 
 function TopBarFrame({ accent, children }: { accent?: string; children?: ReactNode }) {
@@ -67,7 +67,7 @@ async function WorkspaceTopBar({ params }: { params: Promise<{ slug: string }> }
 
   return (
     <TopBarFrame accent={ctx.shop.accentColor}>
-      <MobileNav slug={ctx.shop.slug} items={navFor(ctx.role)} />
+      <MobileNav slug={ctx.shop.slug} items={navFor(ctx.permissions)} />
       <div className="min-w-0 flex-1">
         <WorkspaceSwitcher current={current} workspaces={workspaces} canCreateShop={!owned} isSuperAdmin={user.platformRole === "super_admin"} />
       </div>

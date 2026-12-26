@@ -27,13 +27,14 @@ import {
   updateVariant,
   type VariantPick,
 } from "@/lib/inventory/products";
-import { adjustStock, setThresholds, transferStock } from "@/lib/inventory/stock";
+import { adjustScanned, adjustStock, setThresholds, transferStock } from "@/lib/inventory/stock";
 import {
   adjustmentSchema,
   nameSchema,
   objectIdString,
   openingStockSchema,
   productSchema,
+  scanAdjustmentSchema,
   thresholdSchema,
   transferSchema,
   variantUpdateSchema,
@@ -59,12 +60,13 @@ async function actorName(ctx: WorkspaceContext) {
   return (await User.findById(ctx.userId).select("name").lean())?.name ?? "";
 }
 
-function fromOutcome(o: Outcome & { productId?: string; id?: string }): InventoryResult {
+function fromOutcome(o: Outcome & { productId?: string; id?: string; fieldErrors?: Record<string, string> }): InventoryResult {
   if (o.ok) {
     refresh();
     return { ok: true, message: o.message, productId: o.productId, id: o.id };
   }
   if (o.changed) refresh();
+  if (o.fieldErrors) return { ok: false, message: o.message, fieldErrors: o.fieldErrors, productId: o.productId };
   return o.field ? { ok: false, message: o.message, fieldErrors: { [o.field]: o.message }, productId: o.productId } : { ok: false, message: o.message, productId: o.productId };
 }
 
@@ -146,7 +148,7 @@ export async function createProductAction(slug: string, input: { product: unknow
 }
 
 export async function updateProductAction(slug: string, productId: string, product: unknown) {
-  return run(slug, "products.manage", z.object({ id, product: productSchema }), { id: productId, product }, (ctx, d) => updateProduct(ctx, d.id, d.product), "update product");
+  return run(slug, "products.manage", z.object({ id, product: productSchema }), { id: productId, product }, async (ctx, d) => updateProduct(ctx, d.id, d.product, await actorName(ctx)), "update product");
 }
 
 export async function duplicateProductAction(slug: string, productId: string, input: { articleNumber: string; name: string }) {
@@ -169,7 +171,7 @@ export async function deleteProductAction(slug: string, productId: string) {
 }
 
 export async function updateVariantAction(slug: string, variantId: string, input: unknown) {
-  return run(slug, "products.manage", z.object({ id, data: variantUpdateSchema }), { id: variantId, data: input }, (ctx, d) => updateVariant(ctx, d.id, d.data), "update variant");
+  return run(slug, "products.manage", z.object({ id, data: variantUpdateSchema }), { id: variantId, data: input }, async (ctx, d) => updateVariant(ctx, d.id, d.data, await actorName(ctx)), "update variant");
 }
 
 /** Removes an image uploaded in the form but not saved on a product. */
@@ -191,6 +193,10 @@ export async function discardImageAction(slug: string, assetId: string): Promise
 
 export async function adjustStockAction(slug: string, input: unknown) {
   return run(slug, "inventory.manage", adjustmentSchema, input, async (ctx, d) => adjustStock(ctx, d, await actorName(ctx)), "adjust stock");
+}
+
+export async function scanAdjustAction(slug: string, input: unknown) {
+  return run(slug, "inventory.manage", scanAdjustmentSchema, input, async (ctx, d) => adjustScanned(ctx, d, await actorName(ctx)), "scan adjustment");
 }
 
 export async function setThresholdsAction(slug: string, input: unknown) {

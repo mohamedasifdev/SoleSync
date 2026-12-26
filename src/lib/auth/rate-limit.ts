@@ -17,6 +17,9 @@ export const RULES = {
   "logo-upload": { ip: { limit: 20, windowMs: 60 * 60_000 } },
   "product-image": { ip: { limit: 120, windowMs: 60 * 60_000 } },
   "inventory-import": { ip: { limit: 30, windowMs: 60 * 60_000 } },
+  // Per person: a busy counter scans a pair every second or so. The per-IP rule covers a whole shop.
+  scan: { ip: { limit: 6000, windowMs: 10 * 60_000 }, email: { limit: 1500, windowMs: 10 * 60_000 } },
+  "label-file": { ip: { limit: 200, windowMs: 60 * 60_000 } },
   // Per IP, and per invited email (the "email" key) so one address cannot be flooded.
   invite: { ip: { limit: 30, windowMs: 60 * 60_000 }, email: { limit: 5, windowMs: 60 * 60_000 } },
   "accept-invite": { ip: { limit: 20, windowMs: 15 * 60_000 } },

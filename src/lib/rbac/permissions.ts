@@ -46,6 +46,11 @@ export const PERMISSIONS = {
   "inventory.import": "Import products and opening stock from CSV",
   "inventory.export": "Export products, stock and stock history",
   "inventory.view": "View products, selling prices and stock",
+  "barcodes.manage": "Create barcodes and link manufacturer barcodes",
+  "labels.print": "Print barcode and QR labels",
+  "labels.templates": "Save and delete label designs",
+  "counts.manage": "Run stock counts at assigned branches",
+  "counts.approve": "Approve stock counts, which corrects the stock",
   "suppliers.view": "View supplier contact details",
   "suppliers.manage": "Add, edit and archive suppliers",
   "purchases.view": "View purchase orders and receiving history",
@@ -81,6 +86,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "inventory.manage",
     "inventory.export",
     "inventory.view",
+    "labels.print",
+    "counts.manage",
     "suppliers.view",
     "purchases.view",
     "purchases.order",
@@ -98,6 +105,18 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   staff: ["workspace.view", "branches.view", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage"],
 };
+
+/** What the owner may give one member beyond their role, on the Team page. Anything else stored is ignored. */
+export const GRANTABLE: Record<Role, readonly Permission[]> = {
+  owner: [],
+  manager: ["counts.approve", "barcodes.manage", "labels.templates"],
+  staff: ["labels.print", "counts.manage"],
+};
+
+/** The role's permissions plus what this member was given. */
+export function permissionsOf(role: Role, extra: readonly string[] | null | undefined): Set<Permission> {
+  return new Set([...ROLE_PERMISSIONS[role], ...GRANTABLE[role].filter((p) => extra?.includes(p))]);
+}
 
 export function hasPermission(role: Role, permission: Permission) {
   return ROLE_PERMISSIONS[role].includes(permission);

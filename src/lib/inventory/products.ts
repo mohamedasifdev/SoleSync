@@ -1,8 +1,11 @@
 import "server-only";
 import { Types } from "mongoose";
+import { canonicalKey, lookupKeys, readQr } from "@/lib/barcodes/codes";
+import { cancelReservation, checkMany, releaseBarcodes, reserveForNew, setMainBarcode } from "@/lib/barcodes/registry";
 import { audit } from "@/lib/rbac/audit";
 import type { WorkspaceContext } from "@/lib/rbac/context";
 import type { Outcome } from "@/lib/rbac/team";
+import { Barcode } from "@/models/Barcode";
 import { Brand } from "@/models/Brand";
 import { Category } from "@/models/Category";
 import { nextNumbers } from "@/models/Counter";
@@ -30,7 +33,7 @@ const oid = (id: string) => new Types.ObjectId(id);
 const isDuplicate = (e: unknown) => (e as { code?: number })?.code === 11000;
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export type ProductOutcome = Outcome & { productId?: string };
+export type ProductOutcome = Outcome & { productId?: string; fieldErrors?: Record<string, string> };
 
 // ---------------------------------------------------------------------------
 // Listing
@@ -77,6 +80,14 @@ export const SORTS = {
   "price-desc": { label: "Price: high to low", sort: { sellingPrice: -1 } },
 } as const;
 
+/** Products a typed or scanned code belongs to: any barcode of theirs, or a product QR code. */
+export async function productsByBarcode(shopId: Types.ObjectId, text: string): Promise<Types.ObjectId[]> {
+  const qr = readQr(text);
+  if (qr?.kind === "product") return (await ProductVariant.find({ shopId, _id: oid(qr.variantId) }).select("productId").lean()).map((v) => v.productId);
+  if (qr) return [];
+  return (await Barcode.find({ shopId, key: { $in: lookupKeys(text) }, status: "active" }).select("productId").lean()).map((b) => b.productId);
+}
+
 /** Stock in scope, per variant: total pairs, and how many branch rows are low. */
 async function variantStock(shopId: Types.ObjectId, scope: StockScope, match: Record<string, unknown>) {
   const rows = await Inventory.aggregate<{ _id: Types.ObjectId; productId: Types.ObjectId; total: number; low: number }>([
@@ -108,11 +119,14 @@ export async function listProducts(ctx: WorkspaceContext, params: ProductListPar
   const q = params.q?.trim().slice(0, 60);
   if (q) {
     const rx = new RegExp(escapeRegex(q.toLowerCase()), "i");
-    const byCode = await ProductVariant.find({ shopId, $or: [{ sku: new RegExp(`^${escapeRegex(q.toUpperCase())}`) }, { barcode: q }, ...(/^\d{1,9}$/.test(q) ? [{ itemCode: Number(q) }] : [])] })
-      .select("productId")
-      .limit(200)
-      .lean();
-    and.push({ $or: [{ searchText: rx }, { _id: { $in: byCode.map((v) => v.productId) } }] });
+    const [byCode, byBarcode] = await Promise.all([
+      ProductVariant.find({ shopId, $or: [{ sku: new RegExp(`^${escapeRegex(q.toUpperCase())}`) }, { barcode: q }, ...(/^\d{1,9}$/.test(q) ? [{ itemCode: Number(q) }] : [])] })
+        .select("productId")
+        .limit(200)
+        .lean(),
+      productsByBarcode(shopId, q),
+    ]);
+    and.push({ $or: [{ searchText: rx }, { _id: { $in: [...byCode.map((v) => v.productId), ...byBarcode] } }] });
   }
 
   if (params.stock && ["in", "low", "out"].includes(params.stock)) {
@@ -210,6 +224,8 @@ export type VariantView = {
   id: string;
   sku: string;
   itemCode: number;
+  internalBarcode: string;
+  barcodeIssue: string;
   size: string;
   colour: string;
   colourHex: string;
@@ -279,6 +295,8 @@ export async function getProduct(ctx: WorkspaceContext, productId: string, branc
         id: String(v._id),
         sku: v.sku,
         itemCode: v.itemCode,
+        internalBarcode: v.internalBarcode ?? "",
+        barcodeIssue: v.barcodeIssue ?? "",
         size: v.size,
         colour: v.colour,
         colourHex: v.colourHex ?? "",
@@ -343,7 +361,7 @@ type Combo = { size: string; colour: string; hex: string };
 const combos = (sizes: string[], colours: { name: string; hex: string }[]): Combo[] =>
   colours.flatMap((c) => sizes.map((size) => ({ size, colour: c.name, hex: c.hex })));
 
-/** Creates variants with unique SKUs and item codes. On failure removes what it created and rethrows. */
+/** Creates variants with unique SKUs, item codes and internal barcodes. On failure removes what it created and rethrows. */
 export async function createVariants(shopId: Types.ObjectId, productId: Types.ObjectId, articleNumber: string, list: Combo[]) {
   if (list.length === 0) return [] as VariantDoc[];
   const bases = list.map((c) => buildSku(articleNumber, c.colour, c.size));
@@ -358,6 +376,7 @@ export async function createVariants(shopId: Types.ObjectId, productId: Types.Ob
   });
   const first = await nextNumbers(`item:${shopId}`, list.length);
   const docs = list.map((c, i) => ({
+    _id: new Types.ObjectId(),
     shopId,
     productId,
     sku: skus[i],
@@ -369,10 +388,13 @@ export async function createVariants(shopId: Types.ObjectId, productId: Types.Ob
     colourHex: c.hex,
     status: "active" as const,
   }));
+  const ids = docs.map((d) => d._id);
   try {
-    return (await ProductVariant.insertMany(docs, { ordered: true })).map((d) => d.toObject() as VariantDoc);
+    const barcodes = await reserveForNew(docs);
+    return (await ProductVariant.insertMany(docs.map((d, i) => ({ ...d, internalBarcode: barcodes[i] })), { ordered: true })).map((d) => d.toObject() as VariantDoc);
   } catch (error) {
-    await ProductVariant.deleteMany({ shopId, productId, sku: { $in: skus } });
+    await ProductVariant.deleteMany({ shopId, _id: { $in: ids } });
+    await cancelReservation(shopId, ids);
     throw error;
   }
 }
@@ -388,6 +410,9 @@ export async function createProduct(ctx: WorkspaceContext, input: ProductInput, 
   if (opening && opening.cells.some((c) => c.quantity > 0) && !adjustableBranch(ctx, opening.branchId)) {
     return { ok: false, message: "You cannot add stock at that branch." };
   }
+  const typed = input.barcodes.filter((b) => b.code);
+  const barcodeErrors = await checkMany(ctx.shop.id, null, typed.map((b) => ({ at: barcodeField(b), code: b.code, variantId: null })));
+  if (Object.keys(barcodeErrors).length) return { ok: false, message: "Some barcodes cannot be used. Nothing was saved yet.", fieldErrors: barcodeErrors };
 
   const userId = oid(ctx.userId);
   let product: ProductDoc;
@@ -415,15 +440,34 @@ export async function createProduct(ctx: WorkspaceContext, input: ProductInput, 
     throw error;
   }
   await markAttached(ctx.shop.id, product._id, images.images.map((i) => i.assetId));
+  const unlinked = await saveTyped(ctx, product._id, variants, typed, actorName);
   await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "product.created", targetType: "product", targetId: String(product._id), targetLabel: `${input.articleNumber} ${input.name}` });
 
   let message = `${input.name} added with ${variants.length} ${variants.length === 1 ? "size and colour" : "sizes and colours"}.`;
+  if (unlinked.length) message += ` Some barcodes were not saved: ${unlinked[0]} Add them from the product page.`;
   if (opening) {
     const stock = await applyOpening(ctx, product, variants, opening, actorName, input.lowStockThreshold);
     if (stock && !stock.ok) message += ` Opening stock was not saved: ${stock.message} Add it from the product page.`;
     else if (stock?.ok) message += ` Opening stock of ${stock.pairs} pairs recorded.`;
   }
   return { ok: true, message, productId: String(product._id) };
+}
+
+type TypedBarcode = ProductInput["barcodes"][number];
+const barcodeField = (b: TypedBarcode) => `barcode:${normalizeKey(b.size)}|${normalizeKey(b.colour)}`;
+
+/** Links barcodes typed on the product form; returns why any could not be. */
+async function saveTyped(ctx: WorkspaceContext, productId: Types.ObjectId, variants: VariantDoc[], typed: TypedBarcode[], actorName: string) {
+  const byKey = new Map(variants.map((v) => [`${v.sizeKey}|${v.colourKey}`, v]));
+  const problems: string[] = [];
+  // Emptied ones first, so a number can move from one size to another.
+  for (const b of [...typed].sort((x, y) => Number(Boolean(x.code)) - Number(Boolean(y.code)))) {
+    const v = byKey.get(`${normalizeKey(b.size)}|${normalizeKey(b.colour)}`);
+    if (!v || (v.barcode ?? "") === b.code) continue;
+    const r = await setMainBarcode({ shopId: ctx.shop.id, productId, variantId: v._id }, b.code, { id: ctx.userId, name: actorName }, "manual");
+    if (!r.ok) problems.push(r.message);
+  }
+  return problems;
 }
 
 async function applyOpening(ctx: WorkspaceContext, product: ProductDoc, variants: VariantDoc[], opening: NonNullable<OpeningStock>, actorName: string, threshold: number) {
@@ -483,7 +527,7 @@ function fieldsOf(input: ProductInput, images: ProductImage[]) {
   };
 }
 
-export async function updateProduct(ctx: WorkspaceContext, productId: string, input: ProductInput): Promise<ProductOutcome> {
+export async function updateProduct(ctx: WorkspaceContext, productId: string, input: ProductInput, actorName: string): Promise<ProductOutcome> {
   const product = await Product.findOne({ _id: oid(productId), shopId: ctx.shop.id }).lean();
   if (!product) return { ok: false, message: "This product was not found." };
   if (product.status === "archived") return { ok: false, message: "Restore this product before editing it." };
@@ -515,6 +559,20 @@ export async function updateProduct(ctx: WorkspaceContext, productId: string, in
     }
   }
 
+  // Barcodes typed on the form: only the ones that differ from what is saved.
+  const typed = input.barcodes.filter((b) => {
+    const v = existingKeys.get(`${normalizeKey(b.size)}|${normalizeKey(b.colour)}`);
+    return wantedKeys.has(`${normalizeKey(b.size)}|${normalizeKey(b.colour)}`) && (v?.barcode ?? "") !== b.code;
+  });
+  const freed = new Set(typed.map((b) => existingKeys.get(`${normalizeKey(b.size)}|${normalizeKey(b.colour)}`)?.barcode).filter(Boolean).map((c) => canonicalKey(c!)));
+  const barcodeErrors = await checkMany(
+    ctx.shop.id,
+    product._id,
+    // A number another size gives up in this same save is checked when it is written.
+    typed.filter((b) => b.code && !freed.has(canonicalKey(b.code))).map((b) => ({ at: barcodeField(b), code: b.code, variantId: existingKeys.get(`${normalizeKey(b.size)}|${normalizeKey(b.colour)}`)?._id ?? null })),
+  );
+  if (Object.keys(barcodeErrors).length) return { ok: false, message: "Some barcodes cannot be used. Nothing was saved yet.", fieldErrors: barcodeErrors };
+
   const added = [...wantedKeys].filter(([k]) => !existingKeys.has(k)).map(([, c]) => c);
   await createVariants(ctx.shop.id, product._id, input.articleNumber, added).catch((error) => {
     if (isDuplicate(error)) throw new Error("variant collision");
@@ -534,6 +592,7 @@ export async function updateProduct(ctx: WorkspaceContext, productId: string, in
     if (deletable.length) {
       await Inventory.deleteMany({ shopId: ctx.shop.id, variantId: { $in: deletable }, quantity: 0, movementCount: 0 });
       await ProductVariant.deleteMany({ shopId: ctx.shop.id, _id: { $in: deletable } });
+      await releaseBarcodes(ctx.shop.id, { variantIds: deletable });
     }
     if (retire.length) await ProductVariant.updateMany({ shopId: ctx.shop.id, _id: { $in: retire } }, { status: "inactive" });
   }
@@ -542,6 +601,12 @@ export async function updateProduct(ctx: WorkspaceContext, productId: string, in
   if (keptIds.length) await ProductVariant.updateMany({ shopId: ctx.shop.id, _id: { $in: keptIds }, status: "inactive", productId: product._id }, { status: "active" });
   for (const c of input.colours) {
     await ProductVariant.updateMany({ shopId: ctx.shop.id, productId: product._id, colourKey: normalizeKey(c.name), colourHex: { $ne: c.hex } }, { colourHex: c.hex });
+  }
+
+  const unlinked = typed.length ? await saveTyped(ctx, product._id, await ProductVariant.find({ shopId: ctx.shop.id, productId: product._id }).lean(), typed, actorName) : [];
+  if (typed.length > unlinked.length) {
+    const n = typed.length - unlinked.length;
+    await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "barcode.changed", targetType: "product", targetId: productId, targetLabel: `${input.articleNumber} ${input.name}`, details: { change: `saved ${n} manufacturer ${n === 1 ? "barcode" : "barcodes"} of`, sizes: n } });
   }
 
   // Images: release the ones taken off, and unlink them from variants.
@@ -574,7 +639,7 @@ export async function updateProduct(ctx: WorkspaceContext, productId: string, in
   const notes: string[] = [];
   if (added.length) notes.push(`${added.length} new ${added.length === 1 ? "size/colour" : "sizes/colours"} added`);
   if (removed.length) notes.push(`${removed.length} removed`);
-  return { ok: true, message: `Changes saved${notes.length ? ` (${notes.join(", ")})` : ""}.`, productId };
+  return { ok: true, message: `Changes saved${notes.length ? ` (${notes.join(", ")})` : ""}.${unlinked.length ? ` Some barcodes were not saved: ${unlinked[0]}` : ""}`, productId };
 }
 
 export async function duplicateProduct(ctx: WorkspaceContext, productId: string, articleNumber: string, name: string): Promise<ProductOutcome> {
@@ -653,6 +718,7 @@ export async function deleteProduct(ctx: WorkspaceContext, productId: string): P
   await Inventory.deleteMany({ shopId: ctx.shop.id, productId: product._id, quantity: 0, movementCount: 0 });
   await ProductVariant.deleteMany({ shopId: ctx.shop.id, productId: product._id });
   await Product.deleteOne({ _id: product._id, shopId: ctx.shop.id });
+  await releaseBarcodes(ctx.shop.id, { productId: product._id });
   await releaseImages(
     ctx.shop.id,
     (product.images ?? []).map((i) => i.assetId),
@@ -661,7 +727,7 @@ export async function deleteProduct(ctx: WorkspaceContext, productId: string): P
   return { ok: true, message: `${product.name} deleted.` };
 }
 
-export async function updateVariant(ctx: WorkspaceContext, variantId: string, input: VariantUpdateInput): Promise<Outcome> {
+export async function updateVariant(ctx: WorkspaceContext, variantId: string, input: VariantUpdateInput, actorName: string): Promise<Outcome> {
   const variant = await ProductVariant.findOne({ _id: oid(variantId), shopId: ctx.shop.id }).lean();
   if (!variant) return { ok: false, message: "This size and colour was not found." };
   const product = await Product.findOne({ _id: variant.productId, shopId: ctx.shop.id }).select("mrp images status").lean();
@@ -670,21 +736,16 @@ export async function updateVariant(ctx: WorkspaceContext, variantId: string, in
   if (input.imageAssetId && !(product.images ?? []).some((i) => String(i.assetId) === input.imageAssetId)) {
     return { ok: false, field: "imageAssetId", message: "Choose one of this product's images." };
   }
-  try {
-    await ProductVariant.updateOne(
-      { _id: variant._id, shopId: ctx.shop.id },
-      {
-        barcode: input.barcode,
-        purchasePrice: input.purchasePrice,
-        sellingPrice: input.sellingPrice,
-        imageAssetId: input.imageAssetId ? oid(input.imageAssetId) : null,
-        status: input.status,
-      },
-    );
-  } catch (error) {
-    if (isDuplicate(error)) return { ok: false, field: "barcode", message: "Another item in your shop already has this barcode." };
-    throw error;
+  // Unchanged barcodes are left alone, so a flagged one does not block a price change.
+  if (input.barcode !== (variant.barcode ?? "")) {
+    const saved = await setMainBarcode({ shopId: ctx.shop.id, productId: variant.productId, variantId: variant._id }, input.barcode, { id: ctx.userId, name: actorName }, "manual");
+    if (!saved.ok) return { ok: false, field: "barcode", message: saved.message };
+    await audit({ shopId: ctx.shop.id, actorId: ctx.userId, action: "barcode.changed", targetType: "product", targetId: String(variant.productId), targetLabel: variant.sku, details: { change: input.barcode ? `set barcode ${input.barcode} on` : `removed barcode ${variant.barcode} from`, from: variant.barcode, to: input.barcode } });
   }
+  await ProductVariant.updateOne(
+    { _id: variant._id, shopId: ctx.shop.id },
+    { purchasePrice: input.purchasePrice, sellingPrice: input.sellingPrice, imageAssetId: input.imageAssetId ? oid(input.imageAssetId) : null, status: input.status },
+  );
   await Product.updateOne({ _id: variant.productId, shopId: ctx.shop.id }, { updatedBy: oid(ctx.userId) });
   return { ok: true, message: `${variant.colour} size ${variant.size} saved.` };
 }
@@ -703,7 +764,8 @@ export async function searchVariantsAtBranch(ctx: WorkspaceContext, q: string, b
   if (term.length < 1) return [];
   const rx = new RegExp(escapeRegex(term.toLowerCase()), "i");
   const byCode = await ProductVariant.find({ shopId: ctx.shop.id, $or: [{ sku: new RegExp(`^${escapeRegex(term.toUpperCase())}`) }, { barcode: term }] }).select("productId").limit(50).lean();
-  const products = await Product.find({ shopId: ctx.shop.id, status: { $ne: "archived" }, $or: [{ searchText: rx }, { _id: { $in: byCode.map((v) => v.productId) } }] })
+  const byBarcode = await productsByBarcode(ctx.shop.id, term);
+  const products = await Product.find({ shopId: ctx.shop.id, status: { $ne: "archived" }, $or: [{ searchText: rx }, { _id: { $in: [...byCode.map((v) => v.productId), ...byBarcode] } }] })
     .sort({ updatedAt: -1 })
     .limit(8)
     .lean();

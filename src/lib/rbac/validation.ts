@@ -22,6 +22,8 @@ export const memberUpdateSchema = z
     memberId: objectId,
     role: z.enum(ROLES, { error: "Choose a role" }),
     branchIds: branchList,
+    /** What this member may do beyond the role; only what permissions.ts allows is kept. */
+    extraPermissions: z.array(z.string().max(40)).max(20).optional(),
   })
   .refine((d) => d.role === "owner" || d.branchIds.length > 0, { path: ["branchIds"], message: "Choose at least one branch" });
 

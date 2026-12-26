@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "platform:role": "node --env-file=.env.local scripts/platform-role.mjs",
-    "email:check": "node --env-file=.env.local scripts/email-check.mjs"
+    "email:check": "node --env-file=.env.local scripts/email-check.mjs",
+    "barcodes:backfill": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/barcode-backfill.mjs",
+    "test": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test \"tests/**/*.test.mjs\""
   },
   "dependencies": {
     "@auth/core": "0.41.3",
@@ -26,7 +28,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

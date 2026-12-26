@@ -1,9 +1,12 @@
 import "server-only";
 import { Types } from "mongoose";
+import { cleanScan, lookupKeys, readQr } from "@/lib/barcodes/codes";
 import { compareSizes, normalizeKey } from "@/lib/inventory/constants";
+import { productsByBarcode } from "@/lib/inventory/products";
 import { addDays } from "@/lib/purchases/constants";
 import type { Plain } from "@/lib/purchases/queries";
 import { branchScope, can, type WorkspaceContext } from "@/lib/rbac/context";
+import { Barcode } from "@/models/Barcode";
 import { Customer, type CustomerDoc } from "@/models/Customer";
 import { Inventory } from "@/models/Inventory";
 import { Product, type ProductDoc } from "@/models/Product";
@@ -81,15 +84,20 @@ async function counterProducts(ctx: WorkspaceContext, branchId: string, products
 }
 
 /**
- * One size and colour by its manufacturer barcode, SKU or item code. The single
- * entry point for typed codes today, and for barcode scanning (Phase 9) and
- * SoleScan (Phase 13) later.
+ * One size and colour by a typed code: any of its barcodes, its product QR
+ * code, SKU or item code. Scanners use the scanning service instead
+ * (src/lib/scanning/resolve.ts), which also says why a code was not found.
  */
 export async function lookupCode(shopId: Types.ObjectId, code: string) {
-  const c = code.trim();
+  const c = cleanScan(code);
   if (!c) return null;
-  const v = await ProductVariant.findOne({ shopId, status: "active", $or: [{ barcode: c }, { sku: c.toUpperCase() }] }).select("productId").lean();
-  if (v) return { variantId: v._id, productId: v.productId, by: "code" as const };
+  const qr = readQr(c);
+  const rows = qr ? [] : await Barcode.find({ shopId, key: { $in: lookupKeys(c) }, status: "active", variantId: { $ne: null } }).select("variantId").lean();
+  const ids = qr?.kind === "product" ? [oid(qr.variantId)] : rows.map((r) => r.variantId!);
+  const found = await ProductVariant.find({ shopId, status: "active", $or: [{ _id: { $in: ids } }, { barcode: c }, { sku: c.toUpperCase() }] }).select("productId").limit(2).lean();
+  // The same number on two items: show both and let the person choose.
+  if (found.length > 1) return null;
+  if (found.length) return { variantId: found[0]._id, productId: found[0].productId, by: "code" as const };
   const byItem = /^\d{1,9}$/.test(c) ? await ProductVariant.findOne({ shopId, status: "active", itemCode: Number(c) }).select("productId").lean() : null;
   return byItem && { variantId: byItem._id, productId: byItem.productId, by: "item" as const };
 }
@@ -111,7 +119,8 @@ export async function counterCatalogue(ctx: WorkspaceContext, params: { branchId
       return { $or: [{ searchText: rx }, { "colours.name": rx }, { sizes: new RegExp(`^${escapeRegex(word)}$`, "i") }] };
     });
     const bySku = q.length > 2 ? await ProductVariant.find({ shopId, sku: new RegExp(`^${escapeRegex(q.toUpperCase())}`) }).select("productId").limit(100).lean() : [];
-    and.push({ $or: [{ $and: words }, { _id: { $in: [...bySku.map((v) => v.productId), ...(hit ? [hit.productId] : [])] } }] });
+    const byBarcode = q.length > 3 ? await productsByBarcode(shopId, q) : [];
+    and.push({ $or: [{ $and: words }, { _id: { $in: [...bySku.map((v) => v.productId), ...byBarcode, ...(hit ? [hit.productId] : [])] } }] });
   } else if (!and.length) {
     // Nothing asked for: what this branch has, most recently moved first.
     const recent = await Inventory.aggregate<{ _id: Types.ObjectId }>([

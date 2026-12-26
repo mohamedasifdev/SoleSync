@@ -5,6 +5,7 @@ import { PageHeader, PageSkeleton, SubNav, inventoryTabs } from "@/components/in
 import { TransferForm } from "@/components/inventory/TransferForm";
 import { Container } from "@/components/ui/Container";
 import { cn } from "@/lib/cn";
+import { inventoryAccess } from "@/lib/inventory/access";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { listTransfers } from "@/lib/inventory/stock";
 import { can, requireWorkspace } from "@/lib/rbac/context";
@@ -46,7 +47,7 @@ async function Transfers({ params, searchParams }: Pick<PageProps<"/w/[slug]/inv
         title="Stock transfers"
         description={canTransfer ? "Move pairs from one branch to another. Both branches' stock and history update together, or not at all." : "Transfers to and from your branches."}
       />
-      <SubNav label="Inventory sections" current="transfers" items={inventoryTabs(ctx.shop.slug, { transfers: true })} />
+      <SubNav label="Inventory sections" current="transfers" items={inventoryTabs(ctx.shop.slug, inventoryAccess(ctx))} />
 
       <div className={cn("mt-6 grid grid-cols-1 gap-5", canTransfer && "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
         {canTransfer &&

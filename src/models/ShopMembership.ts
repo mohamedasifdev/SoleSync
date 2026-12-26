@@ -12,6 +12,8 @@ const membershipSchema = new Schema(
     role: { type: String, enum: ["owner", "manager", "staff"], required: true },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     branchIds: { type: [{ type: Schema.Types.ObjectId, ref: "Branch" }], default: [] },
+    /** Permissions the owner gave this member on top of the role; only those the role may be given count (GRANTABLE). */
+    extraPermissions: { type: [String], default: [] },
     invitedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true },

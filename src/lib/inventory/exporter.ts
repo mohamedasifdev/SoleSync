@@ -67,6 +67,7 @@ export async function exportProducts(ctx: WorkspaceContext) {
     ...(costs ? ["purchase_price"] : []),
     "gst_rate",
     "hsn_code",
+    "internal_barcode",
   ];
   const rows = variants.slice(0, MAX_EXPORT_ROWS).map((v) => {
     const p = productOf.get(String(v.productId))!;
@@ -91,6 +92,7 @@ export async function exportProducts(ctx: WorkspaceContext) {
       ...(costs ? [rupees(v.purchasePrice ?? p.purchasePrice)] : []),
       p.gstRate,
       p.hsnCode ?? "",
+      v.internalBarcode ?? "",
     ];
   });
   return toCsv(header, rows);

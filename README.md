@@ -29,6 +29,8 @@ npm run dev     # http://localhost:3000
 npm run build
 npm start
 npm run lint
+npm test                                  # unit and integration tests, in throwaway databases
+npm run barcodes:backfill -- --dry-run    # shop barcodes for older products: show what would change
 npm run email:check                       # test SMTP login (reads .env.local)
 npm run email:check -- you@example.com    # ...and send one test email
 ```
@@ -325,7 +327,7 @@ Sales, returns and money entries cannot be edited or deleted; corrections are ne
 | Cancel a bill, daily summary, customer totals | yes | yes | no |
 | Cost and gross profit, billing settings | yes | no | no |
 
-Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. Barcode label printing and offline billing are not part of this phase.
+Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. Offline billing is not part of this phase.
 
 ## Invoices & receipts (Phase 8.1)
 
@@ -363,3 +365,21 @@ Every bill, return, exchange and cancellation can be printed (58 mm, 80 mm, A4),
 | Invoice settings | yes | no | no |
 
 Platform administrators have no access to a shop's bills.
+
+## Barcodes, labels and scanning (Phase 9)
+
+Every size and colour has its own shop barcode (Code 128, `100001` and up, unique per shop) and a product QR. Pages: `/w/[slug]/barcodes`, `/w/[slug]/inventory/scan`, `/w/[slug]/inventory/counts`. Code: `src/lib/barcodes`, `src/lib/labels`, `src/lib/scanning`, `src/lib/counts`, `src/components/scanner`, `src/components/barcodes`, `src/components/counts`.
+
+**One registry.** `Barcode` holds one row per code, internal or manufacturer's, with a unique index on (shop, canonical key), so one scan can never mean two items. UPC-A, UPC-E and EAN-13 spellings of one number share a key. A shop barcode never changes; when its item is deleted the number is retired, not reused. A manufacturer's barcode printed on every size is linked to the whole product, and scanning it asks for the size.
+
+**Older products** get their barcodes from the button on the Barcodes & labels page, or from `npm run barcodes:backfill` (`-- --dry-run` first, `-- --shop=<address>` for one shop). It only adds, and can be repeated or stopped at any time. Numbers used on two items are marked as conflicts for a person to decide.
+
+**One lookup.** The camera, USB and Bluetooth scanners in keyboard mode, and typed codes all go through `POST /api/w/[slug]/scan`, which needs a login and the permission of the page it is used on, and never returns costs. The contract is in [docs/scan-events.md](docs/scan-events.md); SoleScan devices are meant to use it later, and no device endpoint exists yet. Camera pictures are read in the browser and never leave it. The camera needs HTTPS or localhost.
+
+**Labels** are laid out once in millimetres (`layout.ts`) and drawn for the preview, printing and PDF. Bars are whole printer dots at 203 or 300 dpi. In the print window choose the label's paper size, no margins and 100% scale. Printing never changes stock. The labels do not replace the declarations packaging rules require from the maker.
+
+**Stock counts** compare what was scanned with the stock at that moment. Stock changes only when a count is approved, once; an item sold or received in between must be counted again.
+
+**Permissions.** Owners do everything. Managers and staff start with what their role allows; the owner can give one person more on the Team page (`barcodes.manage`, `labels.print`, `labels.templates`, `counts.manage`, `counts.approve`).
+
+**Tests** (`npm test`) use MongoDB on this computer, or `TEST_MONGODB_URI`, and always a new database named `solesync_test_*` that is dropped afterwards.

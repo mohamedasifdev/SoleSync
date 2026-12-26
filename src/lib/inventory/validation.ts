@@ -1,3 +1,4 @@
+import { cleanScan, codeProblem, detectFormat } from "@/lib/barcodes/codes";
 import { z } from "zod";
 import {
   GENDERS,
@@ -17,6 +18,14 @@ import {
  */
 
 export const objectIdString = z.string().regex(/^[a-f0-9]{24}$/i, "Invalid id.");
+/** A typed or scanned barcode, or "". Which item may have it is decided by the barcode registry. */
+export const barcodeText = z
+  .string()
+  .transform(cleanScan)
+  .superRefine((v, ctx) => {
+    const problem = v ? codeProblem(v, detectFormat(v)) : null;
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  });
 const optionalId = z.union([objectIdString, z.literal("")]).default("");
 
 const text = (max: number, label: string) => z.string().trim().max(max, `${label} must be at most ${max} characters.`);
@@ -75,6 +84,8 @@ export const productSchema = z
     colours: z.array(colourInput).min(1, "Add at least one colour.").max(20, "Up to 20 colours per product."),
     lowStockThreshold: z.coerce.number().int("Use a whole number.").min(0, "Use 0 or more.").max(1000, "Use 1000 or less.").default(2),
     status: z.enum(["active", "inactive"]).default("active"),
+    /** Manufacturer barcodes by size and colour; sizes left out keep what they have. */
+    barcodes: z.array(z.object({ size: z.string().trim(), colour: z.string().trim(), code: barcodeText })).max(800).default([]),
     images: z.array(objectIdString).max(MAX_PRODUCT_IMAGES, `Up to ${MAX_PRODUCT_IMAGES} images per product.`).default([]),
   })
   .superRefine((p, ctx) => {
@@ -104,11 +115,7 @@ export const openingStockSchema = z
 
 export const variantUpdateSchema = z
   .object({
-    barcode: z
-      .string()
-      .trim()
-      .regex(/^([0-9A-Za-z-]{4,32})?$/, "Barcodes use 4 to 32 letters, numbers or dashes.")
-      .default(""),
+    barcode: barcodeText.default(""),
     purchasePrice: money("purchase price", false),
     sellingPrice: money("selling price", false),
     imageAssetId: optionalId,
@@ -143,6 +150,20 @@ export const adjustmentSchema = z.object({
 });
 
 export type AdjustmentInput = z.output<typeof adjustmentSchema>;
+
+/** Scanned stock changes. Count corrections go through a stock count instead. */
+export const scanAdjustmentSchema = z.object({
+  requestKey: idempotencyKey,
+  branchId: objectIdString,
+  type: z.enum(["stock_in", "stock_out", "damaged", "missing"]),
+  reason: text(200, "Reason").min(3, "Give a reason for this change."),
+  reference: text(60, "Reference").default(""),
+  lines: z
+    .array(z.object({ variantId: objectIdString, quantity: z.coerce.number().int("Use whole numbers.").min(1, "Use 1 or more.").max(MAX_QUANTITY) }))
+    .min(1, "Scan at least one item.")
+    .max(500, "Up to 500 different sizes at once."),
+});
+export type ScanAdjustmentInput = z.output<typeof scanAdjustmentSchema>;
 
 export const thresholdSchema = z.object({
   productId: objectIdString,

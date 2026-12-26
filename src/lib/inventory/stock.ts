@@ -15,7 +15,7 @@ import { User } from "@/models/User";
 import { ACTIVE_MOVEMENT_TYPES, MOVEMENT_TYPES, countFormat, type MovementType } from "./constants";
 import { applyStock, resumePendingOperations, setLowStockThreshold, type StockLineInput } from "./engine";
 import { adjustableBranch, canSeeCosts, stockScope } from "./scope";
-import type { AdjustmentInput, TransferInput } from "./validation";
+import type { AdjustmentInput, ScanAdjustmentInput, TransferInput } from "./validation";
 
 /**
  * Stock changes made by people (adjustments, transfers, alert levels) and
@@ -85,6 +85,43 @@ export async function adjustStock(ctx: WorkspaceContext, input: AdjustmentInput,
   const net = result.lines.reduce((s, l) => s + l.change, 0);
   const sizes = result.lines.length;
   const what = `${MOVEMENT_TYPES[input.type].label}: ${net > 0 ? "+" : ""}${countFormat.format(net)} ${Math.abs(net) === 1 ? "pair" : "pairs"} across ${sizes} ${sizes === 1 ? "size" : "sizes"} at ${branch.name}.`;
+  return { ok: true, message: result.replayed ? `Already saved. ${what}` : what };
+}
+
+/**
+ * One kind of change to sizes of several products at once: what the scan
+ * page records. Same rules and same engine as adjustStock.
+ */
+export async function adjustScanned(ctx: WorkspaceContext, input: ScanAdjustmentInput, actorName: string): Promise<Outcome> {
+  const branch = adjustableBranch(ctx, input.branchId);
+  if (!branch) return { ok: false, message: "You cannot change stock at that branch." };
+  const variants = await ProductVariant.find({ shopId: ctx.shop.id, _id: { $in: input.lines.map((l) => oid(l.variantId)) } }).lean();
+  if (variants.length !== new Set(input.lines.map((l) => l.variantId)).size || variants.length !== input.lines.length) return { ok: false, message: "Some items are no longer available. Refresh and scan them again." };
+  const products = await Product.find({ shopId: ctx.shop.id, _id: { $in: variants.map((v) => v.productId) } }).select("name articleNumber lowStockThreshold status").lean();
+  const productOf = new Map(products.map((p) => [String(p._id), p]));
+  const variantOf = new Map(variants.map((v) => [String(v._id), v]));
+  const sign = MOVEMENT_TYPES[input.type].direction === "in" ? 1 : -1;
+  const lines: StockLineInput[] = [];
+  for (const l of input.lines) {
+    const v = variantOf.get(l.variantId)!;
+    const p = productOf.get(String(v.productId));
+    if (!p) return { ok: false, message: "Some items are no longer available. Refresh and scan them again." };
+    if (sign > 0 && p.status === "archived") return { ok: false, message: `${p.name} is archived. Restore it before adding stock.` };
+    if (sign > 0 && v.status === "inactive") return { ok: false, message: `${p.name}, ${v.colour} size ${v.size} is inactive. Make it active before adding stock.` };
+    lines.push({
+      branchId: oid(branch.id),
+      variantId: v._id,
+      productId: v.productId,
+      type: input.type,
+      delta: sign * l.quantity,
+      lowStockThreshold: p.lowStockThreshold ?? 2,
+      snapshot: { productName: p.name, articleNumber: p.articleNumber, sku: v.sku, size: v.size, colour: v.colour, branchName: branch.name },
+    });
+  }
+  const result = await applyStock({ shopId: ctx.shop.id, key: `adjust:${input.requestKey}`, kind: "adjustment", lines, reason: input.reason, reference: input.reference, actor: { id: ctx.userId, name: actorName } });
+  if (!result.ok) return { ok: false, message: `${result.message} Nothing was changed.` };
+  const pairs = input.lines.reduce((s, l) => s + l.quantity, 0);
+  const what = `${MOVEMENT_TYPES[input.type].label}: ${countFormat.format(pairs)} ${pairs === 1 ? "pair" : "pairs"} at ${branch.name}.`;
   return { ok: true, message: result.replayed ? `Already saved. ${what}` : what };
 }
 

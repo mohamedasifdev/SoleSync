@@ -36,7 +36,7 @@ async function Planned({ params }: Pick<PageProps<"/w/[slug]/[module]">, "params
   const def = plannedModule(module);
   if (!def) notFound();
   const { ctx } = await requireWorkspace(slug);
-  if (!def.allowed(ctx.role)) forbidden();
+  if (!def.allowed((p) => ctx.permissions.has(p))) forbidden();
 
   return (
     <section aria-labelledby="planned-title" className="card max-w-2xl p-6 sm:p-8">

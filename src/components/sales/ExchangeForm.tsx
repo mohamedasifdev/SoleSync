@@ -5,16 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createExchangeAction, quoteExchangeAction, type ExchangeQuote } from "@/app/actions/sales";
+import { ScanBar } from "@/components/scanner/ScanBar";
 import { SubmitButton, useSubmit } from "@/components/purchases/controls";
 import { Notice, SelectInput, TextInput, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import { formatPaise } from "@/lib/inventory/constants";
 import { PAY_METHODS } from "@/lib/sales/constants";
 import type { Catalogue as CatalogueData, CounterProduct, CounterVariant } from "@/lib/sales/queries";
+import type { ScanItem } from "@/lib/scanning/contract";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Catalogue, type CatalogueFilters } from "./Catalogue";
 import { PaymentFields, newPayment, readPayment } from "./PaymentFields";
-import { ReturnLines, chosenLines, linesReady, type ReturnRows, type SoldLine } from "./ReturnLines";
+import { ReturnLines, chosenLines, linesReady, scanReturn, type ReturnRows, type SoldLine } from "./ReturnLines";
 
 type Pick = { variantId: string; quantity: number; label: string; stock: number };
 
@@ -29,6 +31,7 @@ export function ExchangeForm({ slug, saleId, branchId, lines, filters, initial, 
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [round, setRound] = useState(0);
+  const [scanFor, setScanFor] = useState<"back" | "take">("back");
   const { pending, result, submit } = useSubmit((r) => router.push(`/w/${slug}/returns/${r.id}`));
 
   const ready = linesReady(rows) && picks.length > 0;
@@ -56,6 +59,20 @@ export function ExchangeForm({ slug, saleId, branchId, lines, filters, initial, 
       const label = `${p.name}, ${v.colour}, size ${v.size}`;
       return list.some((x) => x.variantId === v.id) ? list.map((x) => (x.variantId === v.id ? { ...x, quantity: Math.min(x.quantity + 1, v.stock) } : x)) : [...list, { variantId: v.id, quantity: 1, label, stock: v.stock }];
     });
+  const onScan = (i: ScanItem) => {
+    if (scanFor === "back") {
+      const r = scanReturn(i, lines, rows);
+      setRows(r.rows);
+      return r;
+    }
+    if (i.productStatus !== "active" || i.variantStatus !== "active") return { tone: "bad" as const, text: "This item is not for sale. Nothing was added." };
+    const have = picks.find((p) => p.variantId === i.variantId)?.quantity ?? 0;
+    if (have >= i.stock) return { tone: "bad" as const, text: i.stock ? `Only ${i.stock} in stock, and already chosen.` : "Out of stock here. Nothing was added." };
+    setPicks((list) => (have ? list.map((p) => (p.variantId === i.variantId ? { ...p, quantity: p.quantity + 1 } : p)) : [...list, { variantId: i.variantId, quantity: 1, label: `${i.productName}, ${i.colour}, size ${i.size}`, stock: i.stock }]));
+    const old = lines.find((l) => (rows[l.line]?.quantity ?? 0) > 0);
+    const differs = old ? [old.articleNumber !== i.articleNumber ? `${old.articleNumber} to ${i.articleNumber}` : "", old.size !== i.size ? `size ${old.size} to ${i.size}` : "", old.colour !== i.colour ? `${old.colour} to ${i.colour}` : ""].filter(Boolean).join(", ") : "";
+    return { tone: "good" as const, text: old ? (differs ? `Exchange: ${differs}.` : "Same size and colour as the pair that came back.") : "Added as the new pair." };
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!good || (due > 0 && payment.problem)) return;
@@ -69,6 +86,21 @@ export function ExchangeForm({ slug, saleId, branchId, lines, filters, initial, 
   return (
     <div className="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid min-w-0 grid-cols-1 gap-5">
+        <div>
+          <div role="radiogroup" aria-label="What a scan adds" className="mb-2 grid grid-cols-2 gap-1 rounded-full bg-white p-1 ring-1 ring-line sm:max-w-md">
+            {(
+              [
+                ["back", "Scan returned pair"],
+                ["take", "Scan new pair"],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} type="button" role="radio" aria-checked={scanFor === v} onClick={() => setScanFor(v)} className={cn("h-10 rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-mint-500", scanFor === v ? "bg-forest-900 text-white" : "text-ink-soft hover:bg-mint-50")}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <ScanBar slug={slug} branchId={branchId} workflow="return" enabled={!pending} hint={scanFor === "back" ? "Scan what the customer brought back. It is checked against this bill." : "Scan what the customer takes instead."} onItem={onScan} />
+        </div>
         <section className="card overflow-hidden" aria-labelledby="back-title">
           <h2 id="back-title" className="px-5 pt-5 text-base font-bold text-ink sm:px-6">
             What the customer brought back

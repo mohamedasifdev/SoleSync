@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { completeSaleAction, holdBillAction, type SaleResult } from "@/app/actions/sales";
 import { Dialog, Thumb, newRequestKey } from "@/components/inventory/kit";
+import { ScanBar } from "@/components/scanner/ScanBar";
 import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { ReceiptActions, type ReceiptDefaults } from "@/components/receipts/ReceiptActions";
 import { cn } from "@/lib/cn";
@@ -13,6 +14,7 @@ import { formatPaise, paiseToInput, rupeesToPaise } from "@/lib/inventory/consta
 import { payLabel, supplyTypeOf } from "@/lib/sales/constants";
 import { NO_DISCOUNT, effectiveDiscountBp, priceSale, type Discount, type SaleTotals } from "@/lib/sales/pricing";
 import type { Catalogue as CatalogueData, CounterProduct, CounterSetup, CounterVariant } from "@/lib/sales/queries";
+import type { ScanItem } from "@/lib/scanning/contract";
 import { INDIAN_STATES } from "@/lib/shop/constants";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Catalogue, type CatalogueFilters } from "./Catalogue";
@@ -150,6 +152,15 @@ export function Counter({
     },
     [],
   );
+  /** A scanned item goes on the bill as if its size had been tapped. */
+  const addScanned = (i: ScanItem) => {
+    const on = cart.lines.find((l) => l.variantId === i.variantId)?.quantity ?? 0;
+    const variant: CounterVariant = { id: i.variantId, sku: i.sku, itemCode: i.itemCode, barcode: "", size: i.size, colour: i.colour, colourHex: i.colourHex, pricePaise: i.pricePaise, stock: i.stock, image: i.image };
+    add({ id: i.productId, name: i.productName, articleNumber: i.articleNumber, sizeSystem: i.sizeSystem, mrpPaise: i.mrpPaise, gstRate: i.gstRate, image: i.image, variants: [variant] }, variant);
+    if (i.stock < 1) return { tone: "bad" as const, text: `Out of stock at ${branch.name}. Not added.` };
+    if (on >= i.stock) return { tone: "bad" as const, text: `Only ${i.stock} in stock, and ${on === 1 ? "it is" : "all are"} on this bill.` };
+    return { tone: "good" as const, text: on ? `Added. ${pairs(on + 1)} on this bill.` : "Added to the bill." };
+  };
   const reset = () => {
     setCart(EMPTY_CART);
     writeCart(storageKey, EMPTY_CART);
@@ -235,7 +246,7 @@ export function Counter({
           <div className="flex h-full min-h-44 flex-col items-center justify-center text-center">
             <ShoppingBag className="size-8 text-forest-700/60" aria-hidden="true" />
             <p className="mt-3 font-semibold text-ink">Tap a size to start the bill</p>
-            <p className="mt-1 max-w-60 text-sm text-muted">Or type a barcode or SKU and press Enter.</p>
+            <p className="mt-1 max-w-60 text-sm text-muted">Scan a box, or type a barcode or SKU and press Enter.</p>
           </div>
         ) : (
           <ul className="divide-y divide-line">
@@ -280,7 +291,10 @@ export function Counter({
         {said}
       </span>
       <div className="mt-5 grid grid-cols-1 items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_23rem] lg:pb-0">
-        <Catalogue slug={slug} branchId={branch.id} filters={filters} initial={initial} taken={taken} onPick={add} version={version} inputRef={search} />
+        <div className="min-w-0">
+          <ScanBar slug={slug} branchId={branch.id} workflow="billing" manual={false} enabled={ready && !panel && !conflict} hint="Scan a box to add it to the bill." onItem={addScanned} className="mb-4" />
+          <Catalogue slug={slug} branchId={branch.id} filters={filters} initial={initial} taken={taken} onPick={add} version={version} inputRef={search} />
+        </div>
         <div className="card sticky top-24 hidden h-[calc(100dvh-13rem)] min-h-112 flex-col overflow-hidden lg:flex">{billPanel}</div>
       </div>
 

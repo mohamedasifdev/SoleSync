@@ -60,6 +60,7 @@ async function EditProduct({ params }: Pick<PageProps<"/w/[slug]/products/[produ
           productId={p.id}
           options={options}
           lockedVariants={locked}
+          barcodes={Object.fromEntries(p.variants.map((v) => [`${normalizeKey(v.size)}|${normalizeKey(v.colour)}`, v.barcode]))}
           initial={{
             name: p.name,
             articleNumber: p.articleNumber,

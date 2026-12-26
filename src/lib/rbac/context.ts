@@ -10,7 +10,7 @@ import { Branch } from "@/models/Branch";
 import { Shop } from "@/models/Shop";
 import { ShopMembership } from "@/models/ShopMembership";
 import { User } from "@/models/User";
-import { ROLE_PERMISSIONS, isRole, roleSeesAllBranches, type Permission, type Role } from "./permissions";
+import { isRole, permissionsOf, roleSeesAllBranches, type Permission, type Role } from "./permissions";
 
 /**
  * Tenant authorization. Every workspace page, server action and API route
@@ -102,7 +102,7 @@ async function resolve(userId: string, slug: string): Promise<{ ok: true; ctx: W
       },
       membershipId: membership._id,
       role,
-      permissions: new Set(ROLE_PERMISSIONS[role]),
+      permissions: permissionsOf(role, membership.extraPermissions),
       branches,
       currentBranch,
     },
