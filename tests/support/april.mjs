@@ -23,6 +23,9 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { key, openShop } from "./shop.mjs";
 
+// Loaded first, so that their indexes exist when the expiring ones are dropped below.
+await Promise.all(["Assistant", "AuthToken", "OnboardingDraft", "RateLimit"].map((m) => import(`@/models/${m}`)));
+
 const at = (iso) => mock.timers.setTime(Date.parse(iso));
 mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T10:00:00+05:30") });
 const s = await openShop("april");

@@ -180,7 +180,7 @@ export const businessTools: Tool[] = [
   tool({
     name: "expense_summary",
     label: "Adding up expenses",
-    about: "Expenses of a period by category, month, branch or payment method, biggest first. Supplier payments and stock purchases are not expenses.",
+    about: "Expenses of a period by category, month, branch or payment method, biggest first. Running costs and lasting purchases are separate columns. Supplier payments and stock purchases are not expenses.",
     allowed: reportAllowed("expenses"),
     input: z.strictObject({ ...periodInput, ...branchInput, split: by(["category", "month", "branch", "method"]), ...compare }),
     run: (ctx, { split, compare: c, ...a }) => simpleReport(ctx, "expenses", a, { view: split, ...cmp(c) }),
@@ -193,7 +193,7 @@ export const businessTools: Tool[] = [
     input: z.strictObject({ supplier: z.string().trim().min(1).max(60).optional().describe("One supplier, by name.") }),
     run: async (ctx, a) => {
       const want = a.supplier?.toLowerCase();
-      const r = await runReport(ctx, "suppliers", { view: "ageing" }, { title: "What is owed to suppliers", people: true, chart: want ? false : "due", metrics: want ? [] : undefined, only: want ? (x) => String(x.cells.name).toLowerCase().includes(want) : undefined });
+      const r = await runReport(ctx, "suppliers", { view: "ageing" }, { title: "What is owed to suppliers", people: true, chart: want ? false : "due", metrics: want ? [] : undefined, only: want ? (x) => String(x.cells.name).toLowerCase().includes(want) : undefined, peopleNote: (rows) => (!want || !rows ? null : rows === 1 ? " #1 is the supplier asked for: use the name from the question." : ` These ${rows} suppliers all match the name asked for.`) });
       // Balances are as of now, whatever period the report was opened with.
       return { data: { ...r.data, period: "now" }, blocks: [{ ...r.block, period: "Now" }], call: a };
     },

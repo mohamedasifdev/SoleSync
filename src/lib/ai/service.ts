@@ -7,6 +7,8 @@ import { accessOf, aiSettings, assistantState, closedFor, joinAccess, stillAllow
 import { answer, type EngineResult } from "./engine";
 import { customerNamesIn } from "./names";
 import { withoutContacts, withoutNames } from "./private";
+import { asksHow } from "./language";
+import { withoutFigures } from "./grounding";
 import { contextFor } from "./prompt";
 import { aiProvider } from "./provider";
 import type { AiProvider, Turn } from "./provider/types";
@@ -77,6 +79,7 @@ export async function ask(input: AskInput, o: AskOptions): Promise<void> {
       weekday: now.toLocaleDateString("en-IN", { timeZone: zone, weekday: "long" }),
       time: now.toLocaleTimeString("en-IN", { timeZone: zone, hour: "numeric", minute: "2-digit" }),
       language: settings.language,
+      question: begun.begun.question,
       earlier: before.filter((m) => m.role === "assistant").slice(-2).flatMap((m) => m.calls.map((c) => `${c.tool} ${JSON.stringify(c.input)}`.slice(0, 300))).slice(-6),
     });
     // Customers' names stay in the person's own history, but do not leave SoleSync.
@@ -86,7 +89,8 @@ export async function ask(input: AskInput, o: AskOptions): Promise<void> {
       provider,
       ctx,
       reauthorize: o.reauthorize,
-      turns: [...pairs(before.map((m) => ({ role: m.role, text: withoutNames(cut(m.text), names) }))), { role: "user", text: `${context}\n${withoutNames(begun.begun.question, names)}` }],
+      ...(asksHow(begun.begun.question) ? { startWith: { tool: "app_help", input: { question: withoutNames(begun.begun.question, names).slice(0, 200) } } } : {}),
+      turns: [...pairs(before.map((m) => ({ role: m.role, text: withoutNames(cut(m.role === "assistant" ? withoutFigures(m.text) : m.text), names) }))), { role: "user", text: `${context}\n${withoutNames(begun.begun.question, names)}` }],
       known: [begun.begun.question, ...before.filter((m) => m.role === "user" || !m.unmatched.length).map((m) => m.text)],
       signal: o.signal,
       emit: o.emit,

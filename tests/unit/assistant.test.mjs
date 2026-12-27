@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { unmatchedFigures } from "@/lib/ai/grounding";
+import { unmatchedFigures, withoutFigures } from "@/lib/ai/grounding";
 import { findGuides, GUIDES } from "@/lib/ai/knowledge";
 import { PAGES } from "@/lib/ai/pages";
 import { costMicros } from "@/lib/ai/provider/pricing";
@@ -73,4 +73,16 @@ test("suggestions fit each role", () => {
 test("nothing in the browser's code can reach a key or the AI service", () => {
   const client = [...readdirSync(src, { recursive: true })].filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(path.join(src, f), "utf8")]).filter(([, t]) => /^["']use client["']/.test(t)).map(([f, t]) => [f, t.replace(/^import type .*$/gm, "")]); // types are gone after the build
   for (const [f, t] of client) assert.doesNotMatch(t, /ANTHROPIC|AI_API_KEY|@anthropic-ai|lib\/ai\/(provider|tools|engine|service|store)["'/]/, f);
+});
+
+test("a loss written as a profit is reported", () => {
+  const records = ['{"rows":[["Main","₹3,136","−₹200 (a loss)"],["Second","₹1,120","₹400"]]}'];
+  const wrong = (t) => unmatchedFigures(t, records);
+  assert.deepEqual(wrong("Main: ₹3,136 net sales, and **₹200** estimated operating profit."), ["₹200 (a loss in the records)"]);
+  for (const t of ["Main made a loss of ₹200.", "Operating profit: **−₹200**", "Main −₹200, Second ₹400", "Main-la ₹200 nashtam", "Main ₹200 (loss)"]) assert.deepEqual(wrong(t), [], t);
+  assert.deepEqual(unmatchedFigures("Rent was ₹200.", [...records, '{"rent":"₹200"}']), []);
+});
+
+test("earlier answers are passed on without their amounts", () => {
+  assert.equal(withoutFigures("Net sales in April 2026 were **₹4,256** (−₹200, 8.5% more), **16 pairs** of UK 7."), "Net sales in April 2026 were **[figure]** ([figure], [figure]% more), **[figure] pairs** of UK 7.");
 });

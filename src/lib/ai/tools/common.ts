@@ -13,6 +13,7 @@ import { branchScope, can, type WorkspaceContext } from "@/lib/rbac/context";
 import type { Permission } from "@/lib/rbac/permissions";
 import { OfflineOperation } from "@/models/Offline";
 import { Types } from "mongoose";
+import { A_LOSS } from "../grounding";
 import type { Block } from "../types";
 
 /**
@@ -103,12 +104,15 @@ export async function toQuery(ctx: WorkspaceContext, a: Ask): Promise<RawQuery> 
 
 /** Names typed by people: one short line without marks a model could take for structure. */
 export const clean = (s: string) => s.replace(/[\p{Cc}\p{Cf}<>{}`|]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
-const cell = (v: Row["cells"][string] | undefined, type: Table["columns"][number]["type"]) => (typeof v === "string" && type !== "date" ? clean(v) || "–" : show(v, type));
+const cell = (v: Row["cells"][string] | undefined, type: Table["columns"][number]["type"], ...labels: unknown[]) => (typeof v === "string" && type !== "date" ? clean(v) || "–" : written(v, type, ...labels));
+
+/** A profit below zero is called a loss in words: a minus sign alone gets dropped when an answer is written. */
+const written = (v: Row["cells"][string] | undefined, type: Table["columns"][number]["type"], ...labels: unknown[]) => show(v, type) + (type === "money" && typeof v === "number" && v < 0 && labels.some((l) => /profit/i.test(String(l))) ? ` ${A_LOSS}` : "");
 
 export function figure(m: Metric) {
-  const out: Record<string, string> = { value: m.value === null ? "not known" : show(m.value, m.type) };
+  const out: Record<string, string> = { value: m.value === null ? "not known" : written(m.value, m.type, m.label) };
   if (m.previous !== undefined && m.previous !== null && m.value !== null) {
-    out.before = show(m.previous, m.type);
+    out.before = written(m.previous, m.type, m.label);
     out.difference = show(m.type === "pct" ? Math.round((m.value - m.previous) * 100) / 100 : m.value - m.previous, m.type) + (m.type === "pct" ? " points" : "");
     const by = m.type === "pct" ? null : change(m.value, m.previous);
     if (by !== null) out.change = `${Math.abs(by)}% ${by < 0 ? "less" : "more"}`;
@@ -120,8 +124,8 @@ export function tableData(t: Table) {
   return {
     title: t.title,
     columns: t.columns.map((c) => c.label),
-    rows: t.rows.map((r) => t.columns.map((c) => cell(r.cells[c.key], c.type))),
-    ...(t.totals ? { total_of_all_rows: Object.fromEntries(t.columns.filter((c) => t.totals![c.key] !== undefined).map((c) => [c.label, show(t.totals![c.key], c.type)])) } : {}),
+    rows: t.rows.map((r) => t.columns.map((c) => cell(r.cells[c.key], c.type, c.label, r.cells[t.columns[0].key]))),
+    ...(t.totals ? { total_of_all_rows: Object.fromEntries(t.columns.filter((c) => t.totals![c.key] !== undefined).map((c) => [c.label, written(t.totals![c.key], c.type, c.label)])) } : {}),
     ...((t.total ?? t.rows.length) > t.rows.length ? { rows_shown: `${t.rows.length} of ${t.total}` } : {}),
     ...(t.rows.length ? {} : { empty: t.empty ?? "Nothing to show." }),
   };
@@ -141,6 +145,8 @@ export type ReportPick = {
   only?: (r: Row, b: Built) => boolean;
   /** The first column names people: the model gets "#1", the screen "#1 Kumar". */
   people?: boolean;
+  /** Said with those numbers, for example whose balance #1 is. Never a name the person did not type. */
+  peopleNote?: (rows: number) => string | null;
   drop?: string[];
   /** Columns the person sees and the model does not get. */
   hide?: string[];
@@ -193,7 +199,7 @@ export async function runReport(ctx: WorkspaceContext, key: string, query: RawQu
       read_at: head.generated,
       ...(scope.filterLabels.length ? { filters: scope.filterLabels.map(clean) } : {}),
       ...(metrics.length ? { figures: Object.fromEntries(metrics.map((m) => [m.label, figure(m)])) } : {}),
-      ...(forModel ? { table: { ...tableData(forModel), ...(pick.people ? { note: "Names are withheld and shown as #1, #2. Refer to them by that number; the person sees the names in the card." } : {}) } } : {}),
+      ...(forModel ? { table: { ...tableData(forModel), ...(pick.people ? { note: `Names are withheld and shown as #1, #2. Refer to them by that number; the person sees the names in the card.${pick.peopleNote?.(table?.total ?? 0) ?? ""}` } : {}) } } : {}),
       ...(warnings.length ? { must_mention: warnings } : {}),
     },
   };

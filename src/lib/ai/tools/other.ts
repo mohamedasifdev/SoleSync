@@ -68,7 +68,7 @@ export const otherTools: Tool[] = [
     run: async (ctx, a) => {
       const has = (p: Parameters<typeof can>[1]) => can(ctx, p);
       const guides = findGuides(a.question);
-      if (!guides.length) return { data: { result: "There are no instructions about this. Say so, and do not guess.", topics: GUIDES.filter((g) => g.allowed(has)).map((g) => g.title) }, blocks: [] };
+      if (!guides.length) return { data: { result: "No instructions match these words. If one of the topics fits, call app_help again with that topic; otherwise say there are none, and do not guess.", topics: GUIDES.filter((g) => g.allowed(has)).map((g) => g.title) }, blocks: [] };
       const links = [...new Set(guides.filter((g) => g.allowed(has) && PAGES[g.page].allowed(has)).map((g) => g.page))].map((p) => pageLink(ctx.shop.slug, p));
       return {
         data: { guides: guides.map((g) => ({ title: g.title, steps: g.steps, ...(g.notes ? { good_to_know: g.notes } : {}), who_can: g.who, this_person_can: g.allowed(has) })) },

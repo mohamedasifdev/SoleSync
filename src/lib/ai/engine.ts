@@ -42,6 +42,8 @@ export type EngineInput = {
   reauthorize: () => Promise<WorkspaceContext | null>;
   /** Earlier turns, then the question. */
   turns: Turn[];
+  /** A lookup made before the model is asked, because it has to be read whatever the model would choose. */
+  startWith?: { tool: string; input: Record<string, unknown> };
   /** Texts whose figures an answer may repeat: the question and earlier answers. */
   known: string[];
   signal: AbortSignal;
@@ -67,6 +69,12 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
   };
 
   try {
+    if (o.startWith) {
+      const calls = [{ id: "call_first", name: o.startWith.tool, input: o.startWith.input }];
+      const results = await lookUp(o, calls, result, seen, signal);
+      sources.push(...results.map((r) => r.content));
+      turns.push({ role: "assistant", text: "", calls }, { role: "tools", results });
+    }
     for (let round = 1; round <= MAX_ROUNDS; round++) {
       const mayCallTools = round < MAX_ROUNDS && result.usage.lookups < MAX_CALLS;
       // Words said before a lookup and after it are separate paragraphs.
@@ -74,13 +82,13 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
       const end = await once(
         o.provider,
         { system, turns, tools, mayCallTools, maxTokens: MAX_TOKENS, signal },
-        (delta) => {
+        withoutCalls((delta) => {
           if (gap && delta.trim()) {
             say("\n\n");
             gap = false;
           }
           say(delta);
-        },
+        }),
         () => void result.usage.requests++,
       );
       addUsage(result.usage, end, o.provider);
@@ -106,17 +114,57 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
   return result;
 }
 
+/**
+ * Small models sometimes write a lookup or a button as text: "[button: sales]",
+ * "open_page(page='sales')". A line that starts like one is held back until it
+ * is clear, and left out if it is one. All other words pass at once.
+ */
+const CALL_LINE = /^[\s\-*•`[(]*(button\s*[:=]|(call\s*:?\s*)?(open_page|app_help)\b)/i;
+const MAY_BE = /^[\s\-*•`[(]*(b(u(t(t(o(n(\s*)?)?)?)?)?)?|c(a(l(l(\s*:?\s*)?)?)?)?|(call\s*:?\s*)?(o(p(e(n(_(p(a(g(e)?)?)?)?)?)?)?)?|a(p(p(_(h(e(l(p)?)?)?)?)?)?)?))?$/i;
+export function withoutCalls(say: (delta: string) => void) {
+  let line = "";
+  let held = true;
+  const flush = () => {
+    if (held && line && !CALL_LINE.test(line)) say(line);
+    line = "";
+    held = true;
+  };
+  return {
+    add(delta: string) {
+      for (const part of delta.split(/(?<=\n)/)) {
+        if (held) {
+          line += part;
+          if (!CALL_LINE.test(line) && !MAY_BE.test(line)) {
+            say(line);
+            held = false;
+          }
+        } else say(part);
+        if (part.endsWith("\n")) {
+          if (held) flush();
+          line = "";
+          held = true;
+        }
+      }
+    },
+    end: flush,
+  };
+}
+
 /** One request to the service. It is repeated once if it broke off before a single word arrived. */
-async function once(provider: AiProvider, request: Parameters<AiProvider["stream"]>[0], say: (delta: string) => void, count: () => void) {
+async function once(provider: AiProvider, request: Parameters<AiProvider["stream"]>[0], say: ReturnType<typeof withoutCalls>, count: () => void) {
   for (let attempt = 1; ; attempt++) {
     let spoke = false;
     try {
       count();
       for await (const e of provider.stream(request)) {
-        if (e.type === "end") return e;
+        if (e.type === "end") {
+          say.end();
+          return e;
+        }
         spoke = true;
-        say(e.delta);
+        say.add(e.delta);
       }
+      say.end();
       throw new AiError("bad_response", "the stream ended without an end");
     } catch (error) {
       if (!(error instanceof AiError) || error.code !== "bad_response" || spoke || attempt > 1 || request.signal.aborted) throw error;

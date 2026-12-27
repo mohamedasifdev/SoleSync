@@ -52,7 +52,7 @@ test("sales, profit, expenses and supplier figures equal the hand-worked ones", 
   const o = await look("business_overview", APRIL);
   for (const [k, v] of Object.entries({ net: 4256, profit: 700, opex: 800, operating: -100, owed: 1166 })) assert.equal(value(o, k), R(v), k);
   assert.equal(o.data.figures["Net sales"].value, "₹4,256");
-  assert.equal(o.data.figures["Estimated operating profit"].value, "−₹100");
+  assert.equal(o.data.figures["Estimated operating profit"].value, "−₹100 (a loss)");
   assert.match(o.data.must_mention.join(" "), /no recorded cost/, "missing costs are pointed out");
   const g = await look("gross_profit", APRIL);
   assert.deepEqual([value(g, "revenue"), value(g, "cogs"), value(g, "profit")], [R(3800), R(2200), R(700)]);
@@ -363,4 +363,23 @@ test("suggestions and specs fit the role; every tool has words and a schema", as
   assert.equal(new Set(TOOLS.map((t) => t.name)).size, TOOLS.length);
   // No argument of any tool can name a shop, a person or a record id.
   assert.doesNotMatch(JSON.stringify(TOOLS.map((t) => t.input)), /shopId|userId|branchId/);
+});
+
+test("what live answers got wrong: dates in one field, how-to steps, whose balance, which branch", async () => {
+  const range = await look("sales_summary", { period: "2026-04-01 to 2026-04-30" });
+  assert.equal(value(range, "net"), R(4256));
+  assert.equal((await runTool(ctx, "sales_summary", { period: "2026-04-31 to 2026-05-01" })).ok, false, "the dates are still checked");
+
+  const one = await look("supplier_dues", { supplier: "Kovai Leather" });
+  assert.match(one.data.table.note, /#1 is the supplier asked for/);
+  assert.doesNotMatch(one.content, /Kovai/, "the name itself is still withheld");
+  assert.doesNotMatch((await look("supplier_dues")).content, /asked for/);
+
+  // The steps are read before the model is asked, so it has nothing to make up.
+  let first;
+  fake.set((body) => ((first ??= JSON.stringify(body)), { text: "Open Sales.\nopen_page(page='sales')" }));
+  const how = await talk({ question: "How do I cancel a bill?" });
+  assert.match(first, /find the bill and open it/);
+  assert.match(first, /English only/);
+  assert.deepEqual([how.done.status, how.text.trim(), how.tools.map((t) => t.state)], ["answered", "Open Sales.", ["running", "done"]]);
 });

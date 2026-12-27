@@ -56,12 +56,25 @@ export type Ran = { ok: boolean; content: string; blocks: Block[]; call: { tool:
 
 const refuse = (text: string): Ran => ({ ok: false, content: JSON.stringify({ problem: text }), blocks: [], call: null });
 
+/** period: "2026-04-01 to 2026-04-30" can only mean from and to, so it is read that way instead of being sent back. The dates are still checked. */
+export function datesApart(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const out: Record<string, unknown> = { ...input };
+  for (const [period, from, to] of [["period", "from", "to"], ["versus_period", "versus_from", "versus_to"]]) {
+    const m = typeof out[period] === "string" && out[from] === undefined && out[to] === undefined && out[period].match(/^\s*(\d{4}-\d\d-\d\d)(?:\s*(?:to|until|\.\.|–|\/|,|-)\s*(\d{4}-\d\d-\d\d))?\s*$/i);
+    if (!m) continue;
+    delete out[period];
+    Object.assign(out, { [from]: m[1], [to]: m[2] ?? m[1] });
+  }
+  return out;
+}
+
 export async function runTool(ctx: WorkspaceContext, name: string, input: unknown): Promise<Ran> {
   const t = byName.get(name);
   if (!t) return refuse("There is no such lookup.");
   if (!t.allowed((p: Permission) => can(ctx, p))) return refuse("This person's role cannot open this information. Say so politely; the shop owner decides who may see it.");
   // null: the service sent arguments that are not JSON. They are refused, never read as "no arguments".
-  const parsed = t.input.safeParse(input === undefined ? {} : input);
+  const parsed = t.input.safeParse(input === undefined ? {} : datesApart(input));
   if (!parsed.success) return refuse(`The request was not understood: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

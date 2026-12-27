@@ -256,13 +256,16 @@ export const GUIDES: readonly Guide[] = [
 ];
 
 const FILLER = new Set("how to do i a an the in on of for my is can what where please eppadi epdi panna pannanum pannuvadhu solunga sollu enna and or from with into me we you solesync எப்படி என்ன".split(" "));
+/** Shop words in Tamil script, by their beginning, since endings change. */
+const TAMIL: [string, string][] = [["பில்", "bill"], ["கேன்சல்", "cancel"], ["ரத்து", "cancel"], ["ரிட்டர்ன்", "return"], ["திருப்ப", "return"], ["திரும்ப", "return"], ["ஸ்டாக்", "stock"], ["சரக்கு", "stock"], ["சப்ளையர்", "supplier"], ["கஸ்டமர்", "customer"], ["வாடிக்கையாளர்", "customer"], ["பொருள்", "product"], ["பொருளை", "product"], ["பொருட்க", "product"], ["விலை", "price"], ["செலவு", "expense"], ["அறிக்கை", "report"], ["கிளை", "branch"], ["லேபிள்", "label"], ["பார்கோடு", "barcode"], ["மாற்ற", "transfer"], ["சேர்", "add"]];
+const inEnglish = (w: string) => TAMIL.find(([t]) => w.startsWith(t))?.[1] ?? w;
 const tokens = (s: string) => (s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => !FILLER.has(w));
 /** "labels" and "label", "returning" and "return" meet at their beginning. */
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
 /** The best matching guides, by the words they share with the question. */
 export function findGuides(question: string, max = 2): Guide[] {
-  const asked = [...new Set(tokens(question))];
+  const asked = [...new Set(tokens(question).flatMap((w) => [w, inEnglish(w)]))];
   if (!asked.length) return [];
   const scored = GUIDES.map((g) => {
     const [title, words, steps] = [tokens(g.title), tokens(g.words), tokens(g.steps.join(" "))];
