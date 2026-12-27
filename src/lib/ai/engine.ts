@@ -1,0 +1,158 @@
+import "server-only";
+import { can, type WorkspaceContext } from "@/lib/rbac/context";
+import { unmatchedFigures } from "./grounding";
+import { rulesFor } from "./prompt";
+import { costMicros } from "./provider/pricing";
+import { AiError, type AiProvider, type ModelEvent, type ToolCall, type Turn, type Usage } from "./provider/types";
+import { runTool, toolLabel, toolSpecs } from "./tools";
+import type { Block } from "./types";
+
+/**
+ * One question, from the words to the answer. It knows nothing of HTTP, the
+ * chat page or where conversations are kept: words go in, and text, cards and
+ * progress come out, so another way of asking (voice, in a later phase) can
+ * use the same engine.
+ */
+
+/** Requests to the AI service for one question; the last one may not ask for more lookups. */
+const MAX_ROUNDS = 6;
+const MAX_CALLS = 10;
+const MAX_AT_ONCE = 4;
+const MAX_TOKENS = 6000;
+export const ANSWER_MS = 110_000;
+const MAX_ANSWER = 12_000;
+
+export type EngineEvent =
+  | { type: "text"; delta: string }
+  | { type: "tool"; id: string; label: string; state: "running" | "done" | "failed" }
+  | { type: "block"; block: Block };
+
+export type EngineResult = {
+  text: string;
+  calls: { tool: string; input: Record<string, unknown> }[];
+  unmatched: string[];
+  outcome: "answered" | "stopped" | AiError["code"];
+  usage: Usage & { requests: number; lookups: number; costMicros: number | null; model: string };
+};
+
+export type EngineInput = {
+  provider: AiProvider;
+  ctx: WorkspaceContext;
+  /** Reads the member's access again; null when it has ended. Called before every lookup. */
+  reauthorize: () => Promise<WorkspaceContext | null>;
+  /** Earlier turns, then the question. */
+  turns: Turn[];
+  /** Texts whose figures an answer may repeat: the question and earlier answers. */
+  known: string[];
+  signal: AbortSignal;
+  emit: (e: EngineEvent) => void;
+};
+
+export async function answer(o: EngineInput): Promise<EngineResult> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(new AiError("timeout")), ANSWER_MS);
+  const signal = AbortSignal.any([o.signal, limit.signal]);
+  const system = rulesFor(o.ctx.role);
+  const tools = toolSpecs(o.ctx);
+  const turns = [...o.turns];
+  const sources = [...o.known];
+  const seen = new Set<string>();
+  const result: EngineResult = { text: "", calls: [], unmatched: [], outcome: "answered", usage: { input: 0, cached: 0, output: 0, requests: 0, lookups: 0, costMicros: 0, model: o.provider.model } };
+  const say = (delta: string) => {
+    const room = MAX_ANSWER - result.text.length;
+    if (room <= 0) return;
+    const part = delta.slice(0, room);
+    result.text += part;
+    o.emit({ type: "text", delta: part });
+  };
+
+  try {
+    for (let round = 1; round <= MAX_ROUNDS; round++) {
+      const mayCallTools = round < MAX_ROUNDS && result.usage.lookups < MAX_CALLS;
+      // Words said before a lookup and after it are separate paragraphs.
+      let gap = result.text !== "" && !result.text.endsWith("\n");
+      const end = await once(
+        o.provider,
+        { system, turns, tools, mayCallTools, maxTokens: MAX_TOKENS, signal },
+        (delta) => {
+          if (gap && delta.trim()) {
+            say("\n\n");
+            gap = false;
+          }
+          say(delta);
+        },
+        () => void result.usage.requests++,
+      );
+      addUsage(result.usage, end);
+      if (end.stop === "refused") throw new AiError("refused");
+      if (end.stop === "length" && !result.text) throw new AiError("bad_response", "no answer within the token limit");
+      if (end.stop !== "tools" || !end.calls.length || !mayCallTools) break;
+
+      turns.push({ role: "assistant", text: end.text, calls: end.calls, raw: end.raw });
+      const results = await lookUp(o, end.calls, result, seen, signal);
+      sources.push(...results.map((r) => r.content));
+      turns.push({ role: "tools", results });
+    }
+    if (!result.text.trim()) throw new AiError("bad_response", "the answer was empty");
+  } catch (error) {
+    const e = error instanceof AiError ? error : signal.aborted ? new AiError(limit.signal.aborted ? "timeout" : "cancelled") : null;
+    if (!e) throw error;
+    if (e.detail) console.error("[assistant] provider:", e.code, e.detail);
+    result.outcome = e.code === "cancelled" ? "stopped" : e.code;
+  } finally {
+    clearTimeout(timer);
+  }
+  result.unmatched = unmatchedFigures(result.text, sources);
+  return result;
+}
+
+/** One request to the service. It is repeated once if it broke off before a single word arrived. */
+async function once(provider: AiProvider, request: Parameters<AiProvider["stream"]>[0], say: (delta: string) => void, count: () => void) {
+  for (let attempt = 1; ; attempt++) {
+    let spoke = false;
+    try {
+      count();
+      for await (const e of provider.stream(request)) {
+        if (e.type === "end") return e;
+        spoke = true;
+        say(e.delta);
+      }
+      throw new AiError("bad_response", "the stream ended without an end");
+    } catch (error) {
+      if (!(error instanceof AiError) || error.code !== "bad_response" || spoke || attempt > 1 || request.signal.aborted) throw error;
+    }
+  }
+}
+
+function addUsage(sum: EngineResult["usage"], end: Extract<ModelEvent, { type: "end" }>) {
+  const cost = costMicros(end.model, end.usage) ?? costMicros(sum.model, end.usage);
+  sum.input += end.usage.input;
+  sum.cached += end.usage.cached;
+  sum.output += end.usage.output;
+  sum.costMicros = cost === null || sum.costMicros === null ? null : sum.costMicros + cost;
+}
+
+async function lookUp(o: EngineInput, calls: ToolCall[], result: EngineResult, seen: Set<string>, signal: AbortSignal) {
+  const one = async (call: ToolCall) => {
+    if (signal.aborted) return { id: call.id, content: "Stopped.", failed: true };
+    const key = `${call.name} ${JSON.stringify(call.input)}`;
+    // The service needs an answer to every request it made, also to those not carried out.
+    if (seen.has(key)) return { id: call.id, content: "This was already looked up above.", failed: false };
+    if (result.usage.lookups >= MAX_CALLS) return { id: call.id, content: "Too many lookups for one question. Answer with what you have.", failed: true };
+    seen.add(key);
+    result.usage.lookups++;
+    o.emit({ type: "tool", id: call.id, label: toolLabel(call.name), state: "running" });
+    // Access can end while an answer is being written, so it is read again each time.
+    const ctx = await o.reauthorize();
+    if (!ctx || !can(ctx, "ai.use")) throw new AiError("role");
+    const ran = await runTool(ctx, call.name, call.input);
+    if (signal.aborted) return { id: call.id, content: "Stopped.", failed: true };
+    o.emit({ type: "tool", id: call.id, label: toolLabel(call.name), state: ran.ok ? "done" : "failed" });
+    for (const block of ran.blocks) o.emit({ type: "block", block });
+    if (ran.call) result.calls.push(ran.call);
+    return { id: call.id, content: ran.content, failed: !ran.ok };
+  };
+  const out: Awaited<ReturnType<typeof one>>[] = [];
+  for (let i = 0; i < calls.length; i += MAX_AT_ONCE) out.push(...(await Promise.all(calls.slice(i, i + MAX_AT_ONCE).map(one))));
+  return out;
+}

@@ -30,7 +30,8 @@ npm run build
 npm start
 npm run lint
 npm test                                  # unit and integration tests, in throwaway databases
-npm run test:browser                      # offline billing in a real Chrome; run npm run build first
+npm run test:browser                      # offline billing and the assistant in a real Chrome; run npm run build first
+npm run ai:check                          # ask the real AI service about an invented shop (needs a key, costs a little)
 npm run barcodes:backfill -- --dry-run    # shop barcodes for older products: show what would change
 npm run email:check                       # test SMTP login (reads .env.local)
 npm run email:check -- you@example.com    # ...and send one test email
@@ -420,3 +421,13 @@ Pages: `/w/[slug]/offline` (this device, bills to review, counters and settings)
 **Stock.** Each counter gets pairs set aside for it while online and can sell only those offline, so two counters can never sell the same pair.
 
 **Numbers.** An offline bill has a provisional reference and is not a tax invoice. The official number is given when it is synchronized.
+
+## AI assistant (Phase 12.1)
+
+Pages: `/w/[slug]/assistant`, a panel on every workspace page, and `/w/[slug]/assistant/settings` for the owner. Code: `src/lib/ai` (server), `src/components/assistant`. How it works, what it sends out and its limits: [docs/assistant.md](docs/assistant.md).
+
+**To start.** Set `ANTHROPIC_API_KEY` on the server (see `.env.example`), run `npm run ai:check`, then the owner turns the assistant on in its settings. It is off for every shop until then, because questions and the figures they need go to an outside company. Without a key, "Check what needs attention" and everything else still work.
+
+**Read only.** It looks things up through 30 fixed lookups that use the report and stock services with the person's own permissions. It cannot change any record.
+
+**Tests.** The automated tests use a simulated AI service. They show that SoleSync is safe and correct around a model, not how well a real model understands people; `npm run ai:check` is for that.

@@ -9,11 +9,13 @@
     "lint": "eslint",
     "platform:role": "node --env-file=.env.local scripts/platform-role.mjs",
     "email:check": "node --env-file=.env.local scripts/email-check.mjs",
+    "ai:check": "node --experimental-transform-types --no-warnings --env-file=.env.local --import ./tests/support/loader.mjs scripts/ai-check.mjs",
     "barcodes:backfill": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/barcode-backfill.mjs",
     "test": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test \"tests/**/*.test.mjs\"",
     "test:browser": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test \"tests/browser/*.browser.mjs\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@auth/core": "0.41.3",
     "bcrypt": "^6.0.0",
     "cloudinary": "^2.12.0",

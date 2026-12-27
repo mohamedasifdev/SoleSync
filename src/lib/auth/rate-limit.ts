@@ -21,6 +21,9 @@ export const RULES = {
   // Offline counters: a large first download is a few hundred requests.
   offline: { ip: { limit: 6000, windowMs: 10 * 60_000 }, email: { limit: 1500, windowMs: 10 * 60_000 } },
   scan: { ip: { limit: 6000, windowMs: 10 * 60_000 }, email: { limit: 1500, windowMs: 10 * 60_000 } },
+  // Questions to the assistant: a person's burst. Daily and monthly numbers are in src/lib/ai/usage.ts.
+  ai: { ip: { limit: 200, windowMs: 10 * 60_000 }, email: { limit: 20, windowMs: 5 * 60_000 } },
+  "ai-read": { ip: { limit: 1500, windowMs: 10 * 60_000 }, email: { limit: 300, windowMs: 10 * 60_000 } },
   "label-file": { ip: { limit: 200, windowMs: 60 * 60_000 } },
   // Per IP, and per invited email (the "email" key) so one address cannot be flooded.
   invite: { ip: { limit: 30, windowMs: 60 * 60_000 }, email: { limit: 5, windowMs: 60 * 60_000 } },

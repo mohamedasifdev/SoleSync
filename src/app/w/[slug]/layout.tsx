@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { AssistantLauncher } from "@/components/assistant/Launcher";
 import { OfflineIndicator } from "@/components/offline/Indicator";
 import { InstallBanner } from "@/components/pwa/InstallApp";
 import { MobileNav, Sidebar } from "@/components/workspace/shell/Sidebar";
@@ -9,6 +10,7 @@ import { loadNotifications } from "@/lib/dashboard/data";
 import { navFor } from "@/lib/dashboard/modules";
 import { DEFAULT_ACCENT } from "@/lib/shop/branding";
 import { offlineSettings } from "@/lib/offline/settings";
+import { aiSettings, closedFor } from "@/lib/ai/access";
 import { can, requireWorkspace } from "@/lib/rbac/context";
 import { findOwnedWorkspace, listUserWorkspaces } from "@/lib/shop/workspace";
 
@@ -60,7 +62,8 @@ async function WorkspaceTopBar({ params }: { params: Promise<{ slug: string }> }
   const { slug } = await params;
   // Same per-request lookup as the page below; the page never relies on this alone.
   const { user, ctx } = await requireWorkspace(slug);
-  const [workspaces, owned, notifications, offline] = await Promise.all([listUserWorkspaces(user.id), findOwnedWorkspace(user.id), loadNotifications(ctx), offlineSettings(ctx.shop.id)]);
+  const [workspaces, owned, notifications, offline, ai] = await Promise.all([listUserWorkspaces(user.id), findOwnedWorkspace(user.id), loadNotifications(ctx), offlineSettings(ctx.shop.id), aiSettings(ctx.shop.id)]);
+  const assistant = !closedFor(ctx, ai);
   const current = workspaces.find((w) => w.slug === ctx.shop.slug) ?? {
     slug: ctx.shop.slug,
     displayName: ctx.shop.displayName,
@@ -77,6 +80,7 @@ async function WorkspaceTopBar({ params }: { params: Promise<{ slug: string }> }
       </div>
       <BranchSwitcher slug={ctx.shop.slug} branches={ctx.branches.filter((b) => b.status === "active")} currentId={ctx.currentBranch?.id ?? null} />
       <OfflineIndicator slug={ctx.shop.slug} shopId={String(ctx.shop.id)} userId={ctx.userId} branchId={ctx.currentBranch?.id ?? null} enabled={can(ctx, "offline.use") && offline.enabled} />
+      {assistant && <AssistantLauncher slug={ctx.shop.slug} />}
       <NotificationsMenu items={notifications} />
       <ProfileMenu name={user.name} email={user.email} role={ctx.role} slug={ctx.shop.slug} isSuperAdmin={user.platformRole === "super_admin"} />
     </TopBarFrame>

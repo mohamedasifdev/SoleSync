@@ -78,6 +78,8 @@ export const PERMISSIONS = {
   "offline.use": "Bill without internet on a prepared counter",
   "offline.review": "Decide offline bills that need review",
   "offline.manage": "Set up offline billing and its counters",
+  "ai.use": "Ask the AI assistant, where the owner has opened it for the role",
+  "ai.manage": "Set up the AI assistant and see its usage",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -113,8 +115,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "customers.totals",
     "offline.use",
     "offline.review",
+    "ai.use",
   ],
-  staff: ["workspace.view", "branches.view", "reports.own", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage"],
+  staff: ["workspace.view", "branches.view", "reports.own", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage", "ai.use"],
 };
 
 /** What the owner may give one member beyond their role, on the Team page. Anything else stored is ignored. */

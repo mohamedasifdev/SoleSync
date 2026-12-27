@@ -3,6 +3,7 @@ import { Search, ShieldCheck } from "lucide-react";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/auth/AppHeader";
 import { StatusToggle } from "@/components/workspace/AdminControls";
+import { AssistantHealth } from "./AssistantHealth";
 import { StatusBadge } from "@/components/workspace/ui";
 import { Container } from "@/components/ui/Container";
 import { listShops, listUsers } from "@/lib/rbac/admin";
@@ -95,6 +96,10 @@ async function Admin({ searchParams }: Pick<PageProps<"/admin">, "searchParams">
           </table>
         </div>
       </section>
+
+      <Suspense fallback={<LoadingPanel className="mt-6 h-48" />}>
+        <AssistantHealth />
+      </Suspense>
 
       <section className="card mt-6 overflow-hidden" aria-labelledby="users-title">
         <h2 id="users-title" className="px-5 pt-5 font-bold text-ink sm:px-6">

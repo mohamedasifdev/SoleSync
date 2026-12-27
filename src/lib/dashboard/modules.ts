@@ -29,7 +29,7 @@ export type ModuleKey =
   | "customers"
   | "expenses"
   | "reports"
-  | "ai-insights"
+  | "assistant"
   | "branches"
   | "team"
   | "activity"
@@ -121,15 +121,7 @@ export const MODULES: readonly ModuleDef[] = [
     live: true,
     allowed: (has) => reports(has) || has("reports.own"),
   },
-  {
-    key: "ai-insights",
-    label: "AI insights",
-    group: "intelligence",
-    path: "/ai-insights",
-    live: false,
-    allowed: reports,
-    planned: "Suggestions based on your own sales and stock history, such as sizes to reorder and styles that are not selling.",
-  },
+  { key: "assistant", label: "AI assistant", group: "intelligence", path: "/assistant", live: true, allowed: (has) => has("ai.use") },
 
   { key: "branches", label: "Branches", group: "management", path: "/branches", live: true, allowed: (has) => has("branches.view") },
   { key: "team", label: "Team", group: "management", path: "/team", live: true, allowed: (has) => has("members.view") },

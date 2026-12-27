@@ -45,7 +45,7 @@ const ICONS: Record<ModuleKey, LucideIcon> = {
   customers: UsersRound,
   expenses: Wallet,
   reports: BarChart3,
-  "ai-insights": Sparkles,
+  assistant: Sparkles,
   branches: Building2,
   team: Users,
   activity: Activity,

@@ -19,12 +19,14 @@ const COOKIE = "authjs.session-token";
 export const PIN = "482915";
 const freePort = () => new Promise((done) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 
-export async function openApp(name) {
+/** more: extra environment for the app, such as the address of the simulated AI service. */
+export async function openApp(name, more = {}) {
   const s = await openShop(name);
   const [inner, outer] = [await freePort(), await freePort()];
   const base = `http://localhost:${outer}`;
   const env = { ...process.env, NODE_ENV: "production", AUTH_TRUST_HOST: "true", AUTH_URL: base, APP_URL: base };
-  for (const k of ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"]) env[k] = "";
+  for (const k of ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AI_API_KEY", "AI_PROVIDER", "AI_MODEL", "AI_BASE_URL", "AI_MONTHLY_BUDGET_USD", "AI_DAILY_LIMIT"]) env[k] = "";
+  Object.assign(env, more);
   const app = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-p", String(inner), "-H", "127.0.0.1"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
   const log = [];
   for (const o of [app.stdout, app.stderr]) o.on("data", (d) => log.push(String(d)));

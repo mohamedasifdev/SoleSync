@@ -91,9 +91,9 @@ export function InstallBanner() {
   const { available, install, steps } = useInstall();
   const dismissedAtLoad = useSyncExternalStore(subscribeNoop, installDismissed, () => true);
   const [hidden, setHidden] = useState(false);
-  // Never over the counter: the card would lie on top of "Take payment".
-  const billing = usePathname().endsWith("/billing");
-  if (!available || dismissedAtLoad || hidden || billing) return steps;
+  // Never over the counter or the assistant: the card would lie on top of "Take payment" or "Ask".
+  const covers = /\/(billing|assistant)$/.test(usePathname());
+  if (!available || dismissedAtLoad || hidden || covers) return steps;
   return (
     <>
       {/* Keeps the end of the page scrollable clear of the floating card on phones. */}
