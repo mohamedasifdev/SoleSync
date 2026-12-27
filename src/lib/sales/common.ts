@@ -5,7 +5,7 @@ import { splitTax } from "@/lib/purchases/money";
 import { todayIn, type SupplyType } from "@/lib/purchases/constants";
 import { Branch } from "@/models/Branch";
 import { Customer } from "@/models/Customer";
-import { Inventory } from "@/models/Inventory";
+import { availableTo, Inventory } from "@/models/Inventory";
 import { Product } from "@/models/Product";
 import { ProductVariant } from "@/models/ProductVariant";
 import { GoodsReceipt, PurchaseInvoice, PurchaseOrder } from "@/models/Purchasing";
@@ -14,7 +14,7 @@ import { Shop } from "@/models/Shop";
 import { DEFAULT_BILLING, supplyTypeOf, type BillingSettings, type DocumentType } from "./constants";
 
 export const oid = (id: string) => new Types.ObjectId(id);
-export type Refusal = { ok: false; message: string; field?: string; code?: "needs_approval" | "changed" };
+export type Refusal = { ok: false; message: string; field?: string; code?: "needs_approval" | "changed"; /** Why, for callers that act on it. */ reason?: "stock" | "already_billed" };
 export const refuse = (message: string, extra: Omit<Refusal, "ok" | "message"> = {}): Refusal => ({ ok: false, message, ...extra });
 
 /** What the shop's records say about tax, prices and limits. Read on every operation, never taken from the browser. */
@@ -71,16 +71,16 @@ export type Sellable = SaleItem & {
   lowStockThreshold: number;
 };
 
-/** The shop's variants with today's price, tax rate and stock at one branch. */
-export async function loadSellables(ctx: WorkspaceContext, branchId: string, variantIds: (string | Types.ObjectId)[]) {
+/** The shop's variants with today's price, tax rate and the pairs that may be sold at one branch: not those set aside for (other) offline counters. */
+export async function loadSellables(ctx: WorkspaceContext, branchId: string, variantIds: (string | Types.ObjectId)[], holder?: Types.ObjectId | null) {
   const ids = variantIds.map((v) => oid(String(v)));
   const variants = await ProductVariant.find({ shopId: ctx.shop.id, _id: { $in: ids } }).lean();
   const [products, stock] = await Promise.all([
     Product.find({ shopId: ctx.shop.id, _id: { $in: variants.map((v) => v.productId) } }).lean(),
-    Inventory.find({ shopId: ctx.shop.id, branchId: oid(branchId), variantId: { $in: ids } }).select("variantId quantity").lean(),
+    Inventory.find({ shopId: ctx.shop.id, branchId: oid(branchId), variantId: { $in: ids } }).select("variantId quantity offlineHolds").lean(),
   ]);
   const productOf = new Map(products.map((p) => [String(p._id), p]));
-  const qty = new Map(stock.map((s) => [String(s.variantId), s.quantity]));
+  const qty = new Map(stock.map((s) => [String(s.variantId), availableTo(s, holder)]));
   const out = new Map<string, Sellable>();
   for (const v of variants) {
     const p = productOf.get(String(v.productId));

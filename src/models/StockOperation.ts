@@ -20,6 +20,9 @@ const lineSchema = new Schema(
     delta: { type: Number, required: true },
     /** Count corrections: the quantity the person saw; the change is refused if stock moved since. */
     expect: { type: Number, default: null },
+    /** An offline counter whose set-aside pairs this line may use, and whether it uses them before free pairs. */
+    holder: { type: Schema.Types.ObjectId, default: undefined },
+    holdFirst: { type: Boolean, default: undefined },
     snapshot: { type: Schema.Types.Mixed, default: {} },
   },
   { _id: false },
@@ -60,6 +63,8 @@ export type StockOperationDoc = {
     type: string;
     delta: number;
     expect: number | null;
+    holder?: Types.ObjectId | null;
+    holdFirst?: boolean;
     snapshot: Record<string, string>;
   }[];
   reason: string;

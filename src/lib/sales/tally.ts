@@ -123,7 +123,7 @@ function definition(d: Dimension, timeZone: string): Def {
     case "date":
       return { id: "$date", label: "$date" };
     case "hour": {
-      const hour = { $dateToString: { date: "$createdAt", format: "%H", timezone: timeZone } };
+      const hour = { $dateToString: { date: { $ifNull: ["$offline.soldAt", "$createdAt"] }, format: "%H", timezone: timeZone } };
       return { id: hour, label: hour };
     }
     case "product":

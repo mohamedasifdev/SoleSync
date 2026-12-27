@@ -4,10 +4,15 @@ import { AlertTriangle, ChevronDown, Minus, PauseCircle, Plus, ReceiptText, Shop
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { completeSaleAction, holdBillAction, type SaleResult } from "@/app/actions/sales";
+import { completeSaleAction, createCustomerAction, holdBillAction, type SaleResult } from "@/app/actions/sales";
 import { Dialog, Thumb, newRequestKey } from "@/components/inventory/kit";
 import { ScanBar } from "@/components/scanner/ScanBar";
 import { Notice, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
+import { KeptBills, OfflineNotice, SavedHere } from "@/components/offline/counter-parts";
+import { useLive } from "@/components/offline/hooks";
+import { useBilling, type Billing } from "@/components/offline/useBilling";
+import { connectionFailed } from "@/lib/offline/client/connection";
+import { counterDb, scopeKey, type LocalSale, type Scope } from "@/lib/offline/client/db";
 import { ReceiptActions, type ReceiptDefaults } from "@/components/receipts/ReceiptActions";
 import { cn } from "@/lib/cn";
 import { formatPaise, paiseToInput, rupeesToPaise } from "@/lib/inventory/constants";
@@ -20,7 +25,7 @@ import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { Catalogue, type CatalogueFilters } from "./Catalogue";
 import { CustomerPicker } from "./CustomerPicker";
 import { PaymentFields, newPayment, readPayment } from "./PaymentFields";
-import { EMPTY_CART, cartInput, discountText, fetchCatalogue, itemsOf, pairs, parseDiscount, readCart, signature, writeCart, type CartLine, type CounterCart, type Item, type Items } from "./cart";
+import { EMPTY_CART, cartInput, discountText, itemsOf, pairs, parseDiscount, signature, type CartLine, type CounterCart, type Item, type Items } from "./cart";
 
 /**
  * The billing counter: products on one side, the bill on the other (behind a
@@ -30,30 +35,42 @@ export function Counter({
   slug,
   branch,
   storageKey,
-  setup,
+  setup: given,
   filters,
   initial,
   held,
   heldCount,
   receipt,
+  scope = null,
+  only = false,
 }: {
   slug: string;
   branch: { id: string; name: string };
   storageKey: string;
   setup: CounterSetup;
   filters: CatalogueFilters;
-  initial: CatalogueData;
+  initial: CatalogueData | null;
   held: { cart: CounterCart; label: string; version: string } | null;
   heldCount: number;
   receipt: ReceiptDefaults;
+  /** This person's offline counter at this branch, when they may bill without internet. */
+  scope?: Scope | null;
+  /** In the offline app: products and bills are always this device's, and nothing links to pages that need internet. */
+  only?: boolean;
 }) {
   const router = useRouter();
+  const billing = useBilling({ slug, branchId: branch.id, scope, storageKey, only });
+  const { offline } = billing;
+  const { items: loadItems, readDraft, writeDraft } = billing;
+  // Offline, the rules are the ones the server signed for this counter.
+  const stamp = useLive(async () => (scope ? (await counterDb(scope).read("rules"))?.stamp : undefined), scope ? scopeKey(scope) : "");
+  const setup: CounterSetup = useMemo(() => (offline && stamp ? { taxMode: stamp.taxMode, roundOff: stamp.roundOff, chargesGst: stamp.chargesGst, state: stamp.state, discountLimitBp: stamp.discountLimitBp, canChangePrice: stamp.canChangePrice } : given), [offline, stamp, given]);
   const [cart, setCart] = useState<CounterCart>(EMPTY_CART);
-  const [items, setItems] = useState<Items>(() => itemsOf(initial.products));
+  const [items, setItems] = useState<Items>(() => itemsOf(initial?.products ?? []));
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [version, setVersion] = useState(0);
-  const [panel, setPanel] = useState<"customer" | "pay" | "hold" | "clear" | null>(null);
+  const [panel, setPanel] = useState<"customer" | "pay" | "hold" | "clear" | "kept" | null>(null);
   const [conflict, setConflict] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [message, setMessage] = useState<SaleResult | null>(null);
@@ -68,22 +85,27 @@ export function Counter({
     async (lines: CartLine[]) => {
       if (!lines.length) return;
       const ids = lines.map((l) => l.variantId);
-      const { products } = await fetchCatalogue(slug, { branch: branch.id, ids: ids.join(",") });
-      const fresh = itemsOf(products);
+      const fresh = itemsOf(await loadItems(ids));
       setItems((old) => ({ ...Object.fromEntries(Object.entries(old).filter(([id]) => !ids.includes(id))), ...fresh }));
     },
-    [slug, branch.id],
+    [loadItems],
   );
 
   const open = useCallback(
-    async (next: CounterCart) => {
+    async (next: CounterCart, first = false) => {
       try {
         await refreshItems(next.lines);
         setLoadFailed(false);
       } catch {
         setLoadFailed(true);
       }
-      setCart(next);
+      // Sizes tapped or scanned while the saved bill was still being read belong on it too.
+      setCart((c) => {
+        if (!first || !c.lines.length) return next;
+        const early = new Map(c.lines.map((l) => [l.variantId, l.quantity]));
+        const lines = next.lines.map((l) => ({ ...l, quantity: l.quantity + (early.get(l.variantId) ?? 0) }));
+        return { ...next, lines: [...lines, ...c.lines.filter((l) => !next.lines.some((n) => n.variantId === l.variantId))] };
+      });
       setReady(true);
     },
     [refreshItems],
@@ -91,29 +113,47 @@ export function Counter({
 
   // Pick up the unfinished bill of this person at this branch, or the held bill that was opened.
   useEffect(() => {
-    const saved = readCart(storageKey);
-    const timer = setTimeout(() => {
+    let current = true;
+    const start = async () => {
+      const draft = await readDraft().catch(() => null);
+      if (!current) return;
+      const saved = draft?.cart;
+      if (draft && !opened.current) setRequestKey(draft.requestKey);
       const next = held?.version ?? "own";
       if (opened.current && (!held || opened.current === next)) {
         // Shown again, or the page was refreshed: the bill on screen stays, its stock is checked again.
         refreshItems(saved?.lines ?? []).catch(() => {});
         return;
       }
+      const first = !opened.current;
       opened.current = next;
-      if (!held) void open(saved ?? EMPTY_CART);
-      else if (!saved?.lines.length) void open(held.cart);
-      else if (saved.heldId === held.cart.heldId) void open({ ...saved, approved: held.cart.approved });
+      if (!held) void open(saved ?? EMPTY_CART, first);
+      else if (!saved?.lines.length) void open(held.cart, first);
+      else if (saved.heldId === held.cart.heldId) void open({ ...saved, approved: held.cart.approved }, first);
       else {
         setConflict(true);
-        void open(saved);
+        void open(saved, first);
       }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [storageKey, held, open, refreshItems]);
+    };
+    void start();
+    return () => {
+      current = false;
+    };
+  }, [readDraft, held, open, refreshItems]);
+
+  // The connection went or came back: prices and stock now come from the other side.
+  const side = useRef(offline);
+  useEffect(() => {
+    if (!ready || side.current === offline) return;
+    side.current = offline;
+    refreshItems(cart.lines).then(() => setLoadFailed(false)).catch(() => {});
+    // Loads the product list again.
+    setVersion((v) => v + 1);
+  }, [offline, ready, cart.lines, refreshItems]);
 
   useEffect(() => {
-    if (ready) writeCart(storageKey, cart);
-  }, [cart, ready, storageKey]);
+    if (ready) void writeDraft(cart, requestKey).catch(() => {});
+  }, [cart, ready, requestKey, writeDraft]);
 
   const taken = useMemo(() => Object.fromEntries(cart.lines.map((l) => [l.variantId, l.quantity])), [cart.lines]);
   const bill = useMemo(() => {
@@ -131,7 +171,7 @@ export function Counter({
 
   const missing = cart.lines.filter((l) => !items[l.variantId]);
   const short = cart.lines.filter((l) => items[l.variantId] && items[l.variantId].variant.stock < l.quantity);
-  const needsApproval = bill.discountBp > setup.discountLimitBp && cart.approved !== signature(cart);
+  const needsApproval = bill.discountBp > setup.discountLimitBp && (offline || cart.approved !== signature(cart));
   const blocked = !ready || loadFailed || cart.lines.length === 0 || missing.length > 0 || short.length > 0;
 
   const change = (part: Partial<CounterCart>) => {
@@ -163,7 +203,6 @@ export function Counter({
   };
   const reset = () => {
     setCart(EMPTY_CART);
-    writeCart(storageKey, EMPTY_CART);
     setRequestKey(newRequestKey());
     setMessage(null);
     setSheet(false);
@@ -266,7 +305,7 @@ export function Counter({
           {needsApproval && (
             <p className="mt-3 flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-sm text-ink">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-              {setup.discountLimitBp ? `This is more than the ${setup.discountLimitBp / 100}% discount you can give.` : "You cannot give a discount yourself."} Hold the bill to ask for approval.
+              {setup.discountLimitBp ? `This is more than the ${setup.discountLimitBp / 100}% discount you can give.` : "You cannot give a discount yourself."} {offline ? "Asking for approval needs the internet." : "Hold the bill to ask for approval."}
             </p>
           )}
           {message && !message.ok && <Notice result={message} className="mt-3" />}
@@ -290,10 +329,11 @@ export function Counter({
       <span role="status" className="sr-only">
         {said}
       </span>
+      <OfflineNotice billing={billing} only={only} onKept={() => setPanel("kept")} />
       <div className="mt-5 grid grid-cols-1 items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_23rem] lg:pb-0">
         <div className="min-w-0">
-          <ScanBar slug={slug} branchId={branch.id} workflow="billing" manual={false} enabled={ready && !panel && !conflict} hint="Scan a box to add it to the bill." onItem={addScanned} className="mb-4" />
-          <Catalogue slug={slug} branchId={branch.id} filters={filters} initial={initial} taken={taken} onPick={add} version={version} inputRef={search} />
+          <ScanBar slug={slug} branchId={branch.id} workflow="billing" manual={false} enabled={ready && !panel && !conflict} hint="Scan a box to add it to the bill." onItem={addScanned} find={billing.scan} className="mb-4" />
+          <Catalogue slug={slug} branchId={branch.id} filters={filters} initial={initial} taken={taken} onPick={add} version={version} inputRef={search} load={billing.catalogue} />
         </div>
         <div className="card sticky top-24 hidden h-[calc(100dvh-13rem)] min-h-112 flex-col overflow-hidden lg:flex">{billPanel}</div>
       </div>
@@ -315,6 +355,8 @@ export function Counter({
 
       <CustomerPicker
         slug={slug}
+        find={billing.customers}
+        local={offline}
         open={panel === "customer"}
         onClose={() => setPanel(null)}
         onPick={(customer) => {
@@ -378,6 +420,8 @@ export function Counter({
       <HoldDialog
         key={`hold-${panel === "hold"}`}
         slug={slug}
+        billing={billing}
+        totalPaise={bill.totals.totalPaise}
         open={panel === "hold"}
         onClose={() => setPanel(null)}
         cart={cart}
@@ -390,8 +434,21 @@ export function Counter({
           if (held) router.push(`/w/${slug}/billing`);
         }}
       />
+      {panel === "kept" && (
+        <KeptBills
+          billing={billing}
+          busy={cart.lines.length > 0}
+          onClose={() => setPanel(null)}
+          onOpen={(next) => {
+            setPanel(null);
+            void open(next);
+          }}
+        />
+      )}
       <PayDialog
         slug={slug}
+        billing={billing}
+        only={only}
         open={panel === "pay"}
         cart={cart}
         branchId={branch.id}
@@ -409,7 +466,7 @@ export function Counter({
           search.current?.focus();
         }}
       />
-      {heldCount > 0 && cart.lines.length === 0 && ready && (
+      {!offline && heldCount > 0 && cart.lines.length === 0 && ready && (
         <p className="mt-4 hidden text-end text-sm text-muted lg:block">
           <Link href={`/w/${slug}/billing/held`} className="font-semibold text-forest-800 hover:underline">
             {heldCount} held {heldCount === 1 ? "bill" : "bills"}
@@ -621,7 +678,7 @@ function Totals({ totals: t, inclusive }: { totals: SaleTotals; inclusive: boole
   );
 }
 
-function HoldDialog({ slug, open, onClose, cart, branchId, label: initialLabel, needsApproval, onHeld }: { slug: string; open: boolean; onClose: () => void; cart: CounterCart; branchId: string; label: string; needsApproval: boolean; onHeld: () => void }) {
+function HoldDialog({ slug, billing, totalPaise, open, onClose, cart, branchId, label: initialLabel, needsApproval, onHeld }: { slug: string; billing: Billing; totalPaise: number; open: boolean; onClose: () => void; cart: CounterCart; branchId: string; label: string; needsApproval: boolean; onHeld: () => void }) {
   const [label, setLabel] = useState(initialLabel);
   const [key] = useState(newRequestKey);
   const [pending, setPending] = useState(false);
@@ -629,16 +686,24 @@ function HoldDialog({ slug, open, onClose, cart, branchId, label: initialLabel, 
   const hold = async () => {
     setPending(true);
     try {
-      const r = await holdBillAction(slug, { requestKey: key, id: cart.heldId, branchId, label, cart: cartInput(cart), requestApproval: needsApproval });
+      if (billing.offline) {
+        await billing.hold(cart, label.trim(), totalPaise);
+        return onHeld();
+      }
+      const ready = await withCustomer(slug, cart);
+      if (!ready.ok) return setResult(ready);
+      const r = await holdBillAction(slug, { requestKey: key, id: cart.heldId, branchId, label, cart: cartInput(ready.cart), requestApproval: needsApproval });
       if (r.ok) onHeld();
       else setResult(r);
     } catch {
-      setResult({ ok: false, message: "We couldn't reach the server. The bill is still on screen; try again." });
+      setResult({ ok: false, message: billing.offline ? "The bill could not be held on this device. It is still on screen; try again." : "We couldn't reach the server. The bill is still on screen; try again." });
+    } finally {
+      setPending(false);
     }
-    setPending(false);
   };
+  const ask = needsApproval && !billing.offline;
   return (
-    <Dialog open={open} onClose={onClose} title={needsApproval ? "Hold and ask for approval" : "Hold this bill"} size="sm">
+    <Dialog open={open} onClose={onClose} title={ask ? "Hold and ask for approval" : billing.offline ? "Hold on this device" : "Hold this bill"} size="sm">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -646,7 +711,7 @@ function HoldDialog({ slug, open, onClose, cart, branchId, label: initialLabel, 
         }}
         className="grid grid-cols-1 gap-4"
       >
-        <p className="text-sm text-ink-soft">{needsApproval ? "A manager or the owner will see the discount in Held bills. Once approved, open the bill from there and take payment." : "The bill waits in Held bills. It does not keep the stock aside."}</p>
+        <p className="text-sm text-ink-soft">{billing.offline ? "The bill waits on this device only, under Held on this device. It does not keep the stock aside." : ask ? "A manager or the owner will see the discount in Held bills. Once approved, open the bill from there and take payment." : "The bill waits in Held bills. It does not keep the stock aside."}</p>
         <label className="text-sm font-semibold text-ink">
           Name to find it by (optional)
           <input data-autofocus="" value={label} maxLength={40} placeholder="Blue shirt, trying size 9" onChange={(e) => setLabel(e.target.value)} className={cn(inputClass, "mt-1.5")} />
@@ -654,21 +719,34 @@ function HoldDialog({ slug, open, onClose, cart, branchId, label: initialLabel, 
         {result && !result.ok && <Notice result={result} />}
         <button type="submit" disabled={pending} className={cn(primarySmall, "h-12 text-base")}>
           {pending && <LatticeLoader className="size-4" />}
-          {needsApproval ? "Send for approval" : "Hold bill"}
+          {ask ? "Send for approval" : "Hold bill"}
         </button>
       </form>
     </Dialog>
   );
 }
 
-type Sold = { id: string; number: string; totalPaise: number; changePaise: number; pairs: number; paidBy: string };
+type Sold = { id: string; number: string; totalPaise: number; changePaise: number; pairs: number; paidBy: string; local?: LocalSale };
 
-function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, onClose, onRefused, onSold, onNew }: { receipt: ReceiptDefaults; slug: string; open: boolean; cart: CounterCart; branchId: string; totals: SaleTotals; requestKey: string; onClose: () => void; onRefused: (r: SaleResult) => void; onSold: () => void; onNew: () => void }) {
+/** A customer typed in while offline exists only on the bill; the server needs them on record first. */
+async function withCustomer(slug: string, cart: CounterCart): Promise<{ ok: true; cart: CounterCart } | SaleResult & { ok: false }> {
+  if (!cart.customer || cart.customer.id) return { ok: true, cart };
+  const r = await createCustomerAction(slug, { name: cart.customer.name, mobile: cart.customer.mobile }, { quiet: true });
+  // Already a customer: the answer carries their record.
+  return r.id ? { ok: true, cart: { ...cart, customer: { ...cart.customer, id: r.id } } } : { ok: false, message: r.message ?? "The customer could not be saved. Try again." };
+}
+/** With a prepared counter there is somewhere else to save the bill, so nobody waits long for a server that does not answer. */
+const inTime = <T,>(work: Promise<T>, ms: number): Promise<T> => Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+
+function PayDialog({ slug, billing, only, open, cart, branchId, totals, requestKey, receipt, onClose, onRefused, onSold, onNew }: { billing: Billing; only: boolean; receipt: ReceiptDefaults; slug: string; open: boolean; cart: CounterCart; branchId: string; totals: SaleTotals; requestKey: string; onClose: () => void; onRefused: (r: SaleResult) => void; onSold: () => void; onNew: () => void }) {
   const [draft, setDraft] = useState(newPayment);
   const [sold, setSold] = useState<Sold | null>(null);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<SaleResult | null>(null);
   const [tried, setTried] = useState(false);
+  /** The server was asked and did not answer: the bill may or may not be saved there. */
+  const [doubt, setDoubt] = useState(false);
+  const methods = useLive(async () => (await billing.db?.read("rules"))?.grant.methods, billing.db?.name ?? "");
   const due = totals.totalPaise;
   const read = readPayment(draft, due);
   const problem = due === 0 ? "" : read.problem;
@@ -677,21 +755,44 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, on
     if (pending) return;
     setTried(false);
     setResult(null);
+    setDoubt(false);
     setDraft(newPayment());
     if (sold) {
       setSold(null);
       onNew();
     } else onClose();
   };
-  const pay = async () => {
+  const paidBy = due === 0 ? "" : [...new Set(read.payload.map((p) => payLabel(p.method)))].join(" + ");
+  const payLocal = async () => {
+    const r = await billing.sell({ requestKey, cart, payments: due === 0 ? [] : read.payload, confirmed: draft.confirmed, expectedTotalPaise: due });
+    if (r.ok) {
+      setSold({ id: r.sale.operationId, number: r.sale.reference, totalPaise: due, changePaise: read.change, pairs: totals.quantity, paidBy, local: r.sale });
+      setDraft(newPayment());
+      onSold();
+    } else if (r.code) {
+      setDraft(newPayment());
+      onRefused({ ok: false, code: r.code, message: r.message });
+    } else setResult(r);
+  };
+  const pay = async (here = billing.offline) => {
     setTried(true);
     if (problem || pending) return;
     setPending(true);
     setResult(null);
     try {
-      const r = await completeSaleAction(slug, { requestKey, branchId, heldBillId: cart.heldId, cart: cartInput(cart), payments: due === 0 ? [] : read.payload, confirmed: draft.confirmed, expectedTotalPaise: due });
+      if (here) {
+        await payLocal();
+        setPending(false);
+        setTried(false);
+        return;
+      }
+      await billing.startTry(requestKey, cart);
+      const work = withCustomer(slug, cart).then((ready): Promise<SaleResult> | SaleResult => (ready.ok ? completeSaleAction(slug, { requestKey, branchId, heldBillId: cart.heldId, cart: cartInput(ready.cart), payments: due === 0 ? [] : read.payload, confirmed: draft.confirmed, expectedTotalPaise: due }) : ready));
+      const r = await (billing.ready ? inTime(work, 20_000) : work);
+      // "Something went wrong" leaves the sale in doubt; a named refusal does not.
+      if (r.ok || r.code) await billing.endTry(requestKey, r.ok).catch(() => {});
       if (r.ok) {
-        setSold({ id: r.id!, number: r.number!, totalPaise: due, changePaise: read.change, pairs: totals.quantity, paidBy: due === 0 ? "" : [...new Set(read.payload.map((p) => payLabel(p.method)))].join(" + ") });
+        setSold({ id: r.id!, number: r.number!, totalPaise: due, changePaise: read.change, pairs: totals.quantity, paidBy });
         setDraft(newPayment());
         onSold();
       } else if (r.code) {
@@ -699,7 +800,11 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, on
         onRefused(r);
       } else setResult(r);
     } catch {
-      setResult({ ok: false, message: "We couldn't reach the server, so we don't know yet whether the bill was saved. Press Complete sale again: it will not be billed twice." });
+      if (billing.ready) {
+        connectionFailed();
+        setDoubt(true);
+        setResult({ ok: false, message: "SoleSync did not answer. Save the bill on this device and carry on: if it did get through, it will not be billed twice." });
+      } else setResult({ ok: false, message: here ? "The bill could not be saved on this device. Try again; it will not be saved twice." : "We couldn't reach the server, so we don't know yet whether the bill was saved. Press Complete sale again: it will not be billed twice." });
     }
     setPending(false);
     setTried(false);
@@ -707,24 +812,26 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, on
 
   if (sold) {
     return (
-      <Dialog open={open} onClose={close} title="Sale complete" size="sm">
+      <Dialog open={open} onClose={close} title={sold.local ? "Sale saved on this device" : "Sale complete"} size="sm">
         <div className="grid grid-cols-1 gap-5">
           <div className="rounded-2xl bg-forest-900 p-5 text-white" role="status">
             <p className="text-sm text-white/75">{sold.changePaise > 0 ? "Give change" : "Paid"}</p>
             <p className="mt-1 text-4xl font-bold tabular-nums">{formatPaise(sold.changePaise || sold.totalPaise)}</p>
             <p className="mt-3 text-sm text-white/75">
-              Bill {sold.number}, {pairs(sold.pairs)}
+              {sold.local ? "Reference" : "Bill"} {sold.number}, {pairs(sold.pairs)}
               {sold.changePaise > 0 ? `, ${formatPaise(sold.totalPaise)}` : ""}
               {sold.paidBy && `, paid by ${sold.paidBy}`}
             </p>
           </div>
           {/* The sale is saved. Nothing below can undo it, and nothing is sent until someone taps it. */}
-          <ReceiptActions target={{ slug, kind: "sale", id: sold.id }} defaults={receipt} focusFirst={receipt.action !== "none"} />
-          <div className="grid grid-cols-2 gap-2 border-t border-line pt-5">
-            <Link href={`/w/${slug}/sales/${sold.id}`} className={cn(secondarySmall, "h-12 text-base")}>
-              View bill
-            </Link>
-            <button type="button" autoFocus={receipt.action === "none"} onClick={close} className={cn(primarySmall, "h-12 text-base")}>
+          {sold.local && billing.db ? <SavedHere db={billing.db} operationId={sold.id} format={receipt.format} language={receipt.language} /> : <ReceiptActions target={{ slug, kind: "sale", id: sold.id }} defaults={receipt} focusFirst={receipt.action !== "none"} />}
+          <div className={cn("grid gap-2 border-t border-line pt-5", !sold.local && "grid-cols-2")}>
+            {!sold.local && (
+              <Link href={`/w/${slug}/sales/${sold.id}`} className={cn(secondarySmall, "h-12 text-base")}>
+                View bill
+              </Link>
+            )}
+            <button type="button" autoFocus={Boolean(sold.local) || receipt.action === "none"} onClick={close} className={cn(primarySmall, "h-12 text-base")}>
               New bill
             </button>
           </div>
@@ -745,17 +852,23 @@ function PayDialog({ slug, open, cart, branchId, totals, requestKey, receipt, on
           <span className="text-ink-soft">{pairs(totals.quantity)}, to pay</span>
           <span className="text-3xl font-bold text-ink tabular-nums">{formatPaise(due)}</span>
         </p>
-        {due === 0 ? <p className="text-sm text-ink-soft">Nothing is due on this bill.</p> : <PaymentFields duePaise={due} value={draft} onChange={setDraft} />}
+        {due === 0 ? <p className="text-sm text-ink-soft">Nothing is due on this bill.</p> : <PaymentFields duePaise={due} value={draft} onChange={setDraft} methods={billing.offline ? (methods ?? ["cash"]) : undefined} />}
         {tried && problem && (
           <p role="alert" className="text-sm font-semibold text-critical">
             {problem}
           </p>
         )}
         {result && !result.ok && <Notice result={result} />}
-        <button type="submit" disabled={pending} className={cn(primarySmall, "h-14 text-base")}>
+        {doubt && !billing.offline && billing.ready && (
+          <button type="button" disabled={pending} onClick={() => void pay(true)} className={cn(primarySmall, "h-14 text-base")}>
+            Save on this device
+          </button>
+        )}
+        <button type="submit" disabled={pending} className={cn(doubt && !billing.offline ? secondarySmall : primarySmall, "h-14 text-base")}>
           {pending && <LatticeLoader className="size-5" />}
-          {pending ? "Saving the bill" : "Complete sale"}
+          {pending ? "Saving the bill" : doubt && !billing.offline ? "Ask the server again" : "Complete sale"}
         </button>
+        {billing.offline && !only && <p className="text-center text-sm text-muted">Saved on this device, and sent when the internet is back.</p>}
       </form>
     </Dialog>
   );

@@ -25,6 +25,7 @@ export type ModuleKey =
   | "billing"
   | "sales"
   | "returns"
+  | "offline"
   | "customers"
   | "expenses"
   | "reports"
@@ -98,6 +99,7 @@ export const MODULES: readonly ModuleDef[] = [
     live: true,
     allowed: (has) => has("billing.operate"),
   },
+  { key: "offline", label: "Offline billing", group: "operations", path: "/offline", live: true, allowed: (has) => has("billing.operate") },
   { key: "sales", label: "Sales", group: "operations", path: "/sales", live: true, allowed: (has) => has("sales.view") },
   {
     key: "returns",

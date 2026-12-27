@@ -4,12 +4,18 @@ import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
-/** Retries the page the person was opening; reloads by itself when the connection returns. */
+/** The page the person was opening when the connection was missing, always within SoleSync. */
+export function wantedPage() {
+  const from = new URLSearchParams(window.location.search).get("from") ?? "/";
+  return /^\/(?![/\\])/.test(from) && !from.startsWith("/offline") ? from : "/";
+}
+
+/** Retries the page the person was opening; does it by itself when the connection returns. */
 export function OfflineRetry() {
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
-    const back = () => window.location.reload();
+    const back = () => window.location.replace(wantedPage());
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
   }, []);
@@ -20,7 +26,7 @@ export function OfflineRetry() {
         type="button"
         onClick={() => {
           setChecking(true);
-          window.location.reload();
+          window.location.replace(wantedPage());
         }}
         className="inline-flex h-11 items-center gap-2 rounded-full bg-forest-900 px-6 text-sm font-semibold text-white transition-colors hover:bg-forest-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-500"
       >

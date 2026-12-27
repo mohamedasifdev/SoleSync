@@ -76,6 +76,11 @@ export function describeActivity(a: AuditRow) {
       return `${String(a.details?.change ?? "changed")} ${t}`;
     case "report.settings_changed":
       return "changed the report settings";
+    case "offline.settings_changed":
+      return "changed the offline billing settings";
+    case "offline.device_changed":
+    case "offline.bill_reviewed":
+      return `${String(a.details?.change ?? "changed")} ${t}`;
     case "receipt.link_changed":
       return `${String(a.details?.change ?? "changed")} the customer link of ${t}`;
     default:

@@ -3,12 +3,13 @@ import { Types } from "mongoose";
 import { cleanScan, lookupKeys, readQr } from "@/lib/barcodes/codes";
 import { compareSizes, normalizeKey } from "@/lib/inventory/constants";
 import { productsByBarcode } from "@/lib/inventory/products";
+import { deviceHere } from "@/lib/offline/here";
 import { addDays } from "@/lib/purchases/constants";
 import type { Plain } from "@/lib/purchases/queries";
 import { branchScope, can, type WorkspaceContext } from "@/lib/rbac/context";
 import { Barcode } from "@/models/Barcode";
 import { Customer, type CustomerDoc } from "@/models/Customer";
-import { Inventory } from "@/models/Inventory";
+import { availableTo, Inventory } from "@/models/Inventory";
 import { Product, type ProductDoc } from "@/models/Product";
 import { ProductVariant } from "@/models/ProductVariant";
 import { CashEntry, HeldBill, Sale, SalesReturn, type HeldBillDoc, type SaleDoc, type SalesReturnDoc } from "@/models/Sales";
@@ -60,11 +61,13 @@ const SHOWN = 24;
 
 async function counterProducts(ctx: WorkspaceContext, branchId: string, products: ProductDoc[]): Promise<CounterProduct[]> {
   const ids = products.map((p) => p._id);
-  const [variants, stock] = await Promise.all([
+  const [variants, stock, holder] = await Promise.all([
     ProductVariant.find({ shopId: ctx.shop.id, productId: { $in: ids }, status: "active" }).lean(),
-    Inventory.find({ shopId: ctx.shop.id, branchId: oid(branchId), productId: { $in: ids } }).select("variantId quantity").lean(),
+    Inventory.find({ shopId: ctx.shop.id, branchId: oid(branchId), productId: { $in: ids } }).select("variantId quantity offlineHolds").lean(),
+    deviceHere(ctx, branchId),
   ]);
-  const qty = new Map(stock.map((s) => [String(s.variantId), s.quantity]));
+  // What this counter may sell: pairs set aside for other offline counters are not offered.
+  const qty = new Map(stock.map((s) => [String(s.variantId), availableTo(s, holder)]));
   return products.map((p) => {
     const order = new Map((p.colours ?? []).map((c, i) => [normalizeKey(c.name), i]));
     const imageOf = (assetId: unknown) => (p.images ?? []).find((i) => String(i.assetId) === String(assetId))?.url ?? null;
@@ -193,7 +196,7 @@ export async function listSales(ctx: WorkspaceContext, f: SaleFilters) {
   if (q) {
     const rx = new RegExp(escapeRegex(q), "i");
     const digits = mobileKey(q);
-    and.push({ $or: [{ number: rx }, { "customer.name": rx }, ...(digits.length >= 4 ? [{ "customer.mobile": new RegExp(digits) }] : [])] });
+    and.push({ $or: [{ number: rx }, { "offline.reference": rx }, { "customer.name": rx }, ...(digits.length >= 4 ? [{ "customer.mobile": new RegExp(digits) }] : [])] });
   }
   if (isDate(f.from) || isDate(f.to)) filter.date = { ...(isDate(f.from) ? { $gte: f.from } : {}), ...(isDate(f.to) ? { $lte: f.to } : {}) };
   // Combined with the scope, so a branch or cashier outside it finds nothing.

@@ -9,13 +9,17 @@ import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { TextInput, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import { formatPaise } from "@/lib/inventory/constants";
-import type { ScanItem, ScanResult, Workflow } from "@/lib/scanning/contract";
+import type { ScanFailure, ScanItem, ScanResult, Workflow } from "@/lib/scanning/contract";
 import { lookUp, newScan, type PendingScan } from "./client";
 import { signal, useScannerSettings, writeSettings } from "./settings";
 import { useKeyboardScanner } from "./useKeyboardScanner";
 
 // The camera and its decoder are downloaded only when someone opens the camera.
-const Camera = dynamic(() => import("./Camera").then((m) => m.Camera), { ssr: false, loading: () => <div className="size-full animate-pulse rounded-2xl bg-forest-950" /> });
+/** Its files could not be loaded. Scanning with a scanner and typing go on working. */
+function CameraMissing() {
+  return <p className="mt-3 rounded-xl bg-warning-soft px-3 py-2 text-sm text-ink">The camera could not be loaded. Connect to the internet and open this page again, or use a scanner or the search.</p>;
+}
+const Camera = dynamic(() => import("./Camera").then((m) => m.Camera).catch(() => CameraMissing), { ssr: false, loading: () => <div className="size-full animate-pulse rounded-2xl bg-forest-950" /> });
 
 /** What the page did with a scanned item, shown under the scanner. */
 export type ScanFeedback = { tone: "good" | "warn" | "bad"; text: string };
@@ -36,6 +40,7 @@ export function ScanBar({
   hint,
   unknownAction,
   className,
+  find,
 }: {
   slug: string;
   branchId: string;
@@ -48,6 +53,8 @@ export function ScanBar({
   hint?: string;
   unknownAction?: (code: string) => ReactNode;
   className?: string;
+  /** Looks a scan up, when not simply on the server. */
+  find?: (scan: PendingScan) => Promise<ScanResult | ScanFailure>;
 }) {
   const settings = useScannerSettings();
   const [camera, setCamera] = useState(false);
@@ -83,7 +90,7 @@ export function ScanBar({
   };
   const handle = (scan: PendingScan) => {
     setBusy((b) => b + 1);
-    const answer = lookUp(slug, branchId, workflow, scan);
+    const answer = find ? find(scan) : lookUp(slug, branchId, workflow, scan);
     queue.current = queue.current.then(async () => {
       try {
         const r = await answer;

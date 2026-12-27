@@ -4,6 +4,7 @@ import { RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
+import { readHint } from "@/lib/offline/client/hint";
 
 /**
  * App-wide PWA behaviour, mounted once in the root layout:
@@ -69,7 +70,8 @@ function ConnectionStatus() {
     };
   }, [online, router]);
 
-  if (online && !back) return null;
+  // An offline counter says so itself, and what still works.
+  if ((online && !back) || Object.values(readHint()).some((c) => c.ready)) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-3" role="status" aria-live="polite">
       <p
@@ -87,9 +89,16 @@ function ConnectionStatus() {
 
 // --- Service worker and updates ---------------------------------------------------------
 
+/** Code is never swapped while bills exist only on this device. */
+const everyFewSeconds = (onChange: () => void) => {
+  const timer = setInterval(onChange, 5_000);
+  return () => clearInterval(timer);
+};
+
 function UpdatePrompt() {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
   const [applying, setApplying] = useState(false);
+  const unsent = useSyncExternalStore(everyFewSeconds, () => Object.values(readHint()).reduce((n, c) => n + c.pending, 0), () => 0);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
@@ -144,10 +153,10 @@ function UpdatePrompt() {
   return (
     <div role="status" aria-live="polite" className="fixed inset-x-3 bottom-3 z-[60] flex justify-center sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2">
       <div className="flex items-center gap-3 rounded-full bg-forest-950 py-2 ps-4 pe-2 text-sm text-white shadow-lift">
-        <span>A new version of SoleSync is ready.</span>
+        <span>{unsent ? `A new version is ready. Update after your ${unsent === 1 ? "bill is" : `${unsent} bills are`} synchronized.` : "A new version of SoleSync is ready."}</span>
         <button
           type="button"
-          disabled={applying}
+          disabled={applying || unsent > 0}
           onClick={() => {
             setApplying(true);
             waiting.postMessage("SKIP_WAITING");

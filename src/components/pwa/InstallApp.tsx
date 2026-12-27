@@ -2,6 +2,7 @@
 
 import { Download, Share, SquarePlus, X } from "lucide-react";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { Dialog } from "@/components/inventory/kit";
 import { primarySmall } from "@/components/workspace/styles";
@@ -90,7 +91,9 @@ export function InstallBanner() {
   const { available, install, steps } = useInstall();
   const dismissedAtLoad = useSyncExternalStore(subscribeNoop, installDismissed, () => true);
   const [hidden, setHidden] = useState(false);
-  if (!available || dismissedAtLoad || hidden) return steps;
+  // Never over the counter: the card would lie on top of "Take payment".
+  const billing = usePathname().endsWith("/billing");
+  if (!available || dismissedAtLoad || hidden || billing) return steps;
   return (
     <>
       {/* Keeps the end of the page scrollable clear of the floating card on phones. */}

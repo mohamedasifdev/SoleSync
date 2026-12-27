@@ -2,13 +2,14 @@ import "server-only";
 import { Types } from "mongoose";
 import type { StockLineInput } from "@/lib/inventory/engine";
 import { formatPaise } from "@/lib/inventory/constants";
+import { deviceHere } from "@/lib/offline/here";
 import { actingBranch } from "@/lib/purchases/common";
 import { MAX_DOCUMENT_TOTAL } from "@/lib/purchases/constants";
 import type { WorkspaceContext } from "@/lib/rbac/context";
-import { HeldBill, Sale, SalePosting, type Cart, type CashEntryDoc, type HeldBillDoc, type SaleLine, type SalePaymentLine, type SalePayload } from "@/models/Sales";
+import { HeldBill, Sale, SalePosting, type Cart, type CashEntryDoc, type HeldBillDoc, type OfflineOrigin, type SaleDoc, type SaleLine, type SalePaymentLine, type SalePayload } from "@/models/Sales";
 import { billingSetup, customerSnapshot, discountLimitBp, itemLabel, itemOf, loadSellables, mayChangePrice, oid, refuse, sellerSnapshot, supplyType, unitCosts, type BillingSetup, type Refusal, type Sellable } from "./common";
 import { payLabel } from "./constants";
-import { runSaleOperation, type SaleOutcome } from "./posting";
+import { runSaleOperation, type SaleOutcome, type SalePlan } from "./posting";
 import { effectiveDiscountBp, priceSale, type SaleAmounts, type SaleTotals } from "./pricing";
 import type { CompleteSaleInput, PaymentInput } from "./validation";
 
@@ -23,8 +24,8 @@ export function aboveMrp(items: Pick<Sellable, "mrpPaise" | "articleNumber" | "c
 }
 
 /** Prices a cart from the shop's own records and checks what may be sold. Limits are checked by the caller. */
-export async function resolveCart(ctx: WorkspaceContext, setup: BillingSetup, branchId: string, cart: Cart, opts: { stock: boolean }): Promise<({ ok: true } & ResolvedCart) | Refusal> {
-  const sellables = await loadSellables(ctx, branchId, cart.lines.map((l) => l.variantId));
+export async function resolveCart(ctx: WorkspaceContext, setup: BillingSetup, branchId: string, cart: Cart, opts: { stock: boolean; holder?: Types.ObjectId | null }): Promise<({ ok: true } & ResolvedCart) | Refusal> {
+  const sellables = await loadSellables(ctx, branchId, cart.lines.map((l) => l.variantId), opts.holder);
   const items: ResolvedCart["items"] = [];
   for (const l of cart.lines) {
     const s = sellables.get(l.variantId);
@@ -115,6 +116,83 @@ export const cashRow = (base: Omit<CashRow, "direction" | "method" | "amountPais
 
 const pairs = (n: number) => `${n} ${n === 1 ? "pair" : "pairs"}`;
 
+export type SaleParts = {
+  /** The business date of the sale. */
+  date: string;
+  documentType: SaleDoc["documentType"];
+  taxMode: SaleDoc["taxMode"];
+  supplyType: SaleDoc["supplyType"];
+  placeOfSupply: string;
+  branch: { id: string; name: string };
+  seller: SaleDoc["seller"];
+  customer: { id: Types.ObjectId; snapshot: NonNullable<SaleDoc["customer"]> } | null;
+  cashier: { id: string; name: string };
+  recordedBy: { id: string; name: string };
+  items: ResolvedCart["items"];
+  amounts: SaleAmounts[];
+  totals: SaleTotals;
+  discounts: SaleLine["discount"][];
+  billDiscount: SaleLine["discount"];
+  costs: Awaited<ReturnType<typeof unitCosts>>;
+  payments: SalePaymentLine[];
+  approvedBy: string;
+  notes: string;
+  heldBillId: Types.ObjectId | null;
+  /** The offline counter whose set-aside pairs this bill may use. */
+  holder: Types.ObjectId | null;
+  /** Set on bills made without internet, which use those pairs first. */
+  offline?: OfflineOrigin;
+};
+
+/** The bill, its money and its stock change, for a checked cart. Used by the counter and by bills made offline. */
+export function saleRecords(ctx: WorkspaceContext, o: SaleParts): SalePlan {
+  const saleId = new Types.ObjectId();
+  return {
+    ok: true,
+    date: o.date,
+    series: ["INV"],
+    build: ([number]) => {
+      const sale: NonNullable<SalePayload["sale"]> = {
+        _id: saleId,
+        shopId: ctx.shop.id,
+        branchId: oid(o.branch.id),
+        branchName: o.branch.name,
+        number,
+        date: o.date,
+        documentType: o.documentType,
+        seller: o.seller,
+        customerId: o.customer?.id ?? null,
+        customer: o.customer?.snapshot ?? null,
+        cashierId: oid(o.cashier.id),
+        cashierName: o.cashier.name,
+        lines: o.items.map((s, i) => saleLine(s, o.amounts[i], o.discounts[i], o.costs.get(String(s.variantId))!)),
+        billDiscount: o.billDiscount,
+        taxMode: o.taxMode,
+        supplyType: o.supplyType,
+        placeOfSupply: o.placeOfSupply,
+        totals: o.totals,
+        payments: o.payments,
+        discountApprovedBy: o.approvedBy,
+        notes: o.notes,
+        heldBillId: o.heldBillId,
+        exchangeOf: null,
+        ...(o.offline ? { offline: o.offline } : {}),
+      };
+      const cash = { shopId: ctx.shop.id, branchId: sale.branchId, date: o.date, saleId, returnId: null, documentNumber: number, recordedBy: oid(o.recordedBy.id), recordedByName: o.recordedBy.name };
+      return {
+        payload: {
+          sale,
+          cash: o.payments.map((p) => cashRow(cash, "in", p as SalePaymentLine & { method: CashEntryDoc["method"] })),
+          stock: { lines: o.items.map((s) => ({ ...stockLine(s, o.branch, "sale", -s.quantity, s.lowStockThreshold), holder: o.holder, holdFirst: Boolean(o.offline) })), reason: "", reference: number },
+          heldBillId: o.heldBillId,
+        },
+        result: { id: saleId, number, message: `Bill ${number} completed.` },
+        audit: { change: o.offline ? "synchronized offline bill" : "billed", label: `${number} (${pairs(o.totals.quantity)}, ${formatPaise(o.totals.totalPaise)})` },
+      };
+    },
+  };
+}
+
 export async function completeSale(ctx: WorkspaceContext, input: CompleteSaleInput, actorName: string): Promise<SaleOutcome> {
   const branch = actingBranch(ctx, input.branchId);
   if (!branch) return refuse("You cannot bill at this branch.");
@@ -128,7 +206,8 @@ export async function completeSale(ctx: WorkspaceContext, input: CompleteSaleInp
       if (!held || held.status !== "held") return refuse("This held bill is no longer open. Start a new bill.");
       if (String(held.branchId) !== branch.id) return refuse("This bill was held at another branch.");
     }
-    const resolved = await resolveCart(ctx, setup, branch.id, input.cart, { stock: true });
+    const holder = await deviceHere(ctx, branch.id);
+    const resolved = await resolveCart(ctx, setup, branch.id, input.cart, { stock: true, holder });
     if (!resolved.ok) return resolved;
     const authority = checkAuthority(ctx, setup, input.cart, resolved, held);
     if (!authority.ok) return authority;
@@ -140,51 +219,29 @@ export async function completeSale(ctx: WorkspaceContext, input: CompleteSaleInp
     if (input.cart.customerId && !customer) return refuse("This customer was not found. Choose the customer again.");
     const [costs, seller] = await Promise.all([unitCosts(ctx, items, setup.chargesGst), sellerSnapshot(ctx, setup, branch.id)]);
 
-    const saleId = new Types.ObjectId();
-    const cashier = oid(ctx.userId);
-    return {
-      ok: true,
+    return saleRecords(ctx, {
       date: setup.today,
-      series: ["INV"],
-      build: ([number]) => {
-        const sale: NonNullable<SalePayload["sale"]> = {
-          _id: saleId,
-          shopId: ctx.shop.id,
-          branchId: oid(branch.id),
-          branchName: branch.name,
-          number,
-          date: setup.today,
-          documentType: setup.documentType,
-          seller,
-          customerId: customer?.id ?? null,
-          customer: customer?.snapshot ?? null,
-          cashierId: cashier,
-          cashierName: actorName,
-          lines: items.map((s, i) => saleLine(s, amounts[i], input.cart.lines[i].discount, costs.get(String(s.variantId))!)),
-          billDiscount: input.cart.billDiscount,
-          taxMode: setup.settings.taxMode,
-          supplyType: supplyType(setup, input.cart.placeOfSupply),
-          placeOfSupply: input.cart.placeOfSupply || setup.state,
-          totals,
-          payments: paid.payments,
-          discountApprovedBy: authority.approvedBy,
-          notes: input.cart.notes,
-          heldBillId: held?._id ?? null,
-          exchangeOf: null,
-        };
-        const cash = { shopId: ctx.shop.id, branchId: sale.branchId, date: setup.today, saleId, returnId: null, documentNumber: number, recordedBy: cashier, recordedByName: actorName };
-        return {
-          payload: {
-            sale,
-            cash: paid.payments.map((p) => cashRow(cash, "in", p as SalePaymentLine & { method: CashEntryDoc["method"] })),
-            stock: { lines: items.map((s) => stockLine(s, branch, "sale", -s.quantity, s.lowStockThreshold)), reason: "", reference: number },
-            heldBillId: held?._id ?? null,
-          },
-          result: { id: saleId, number, message: `Bill ${number} completed.` },
-          audit: { change: "billed", label: `${number} (${pairs(totals.quantity)}, ${formatPaise(totals.totalPaise)})` },
-        };
-      },
-    };
+      documentType: setup.documentType,
+      taxMode: setup.settings.taxMode,
+      supplyType: supplyType(setup, input.cart.placeOfSupply),
+      placeOfSupply: input.cart.placeOfSupply || setup.state,
+      branch,
+      seller,
+      customer,
+      cashier: { id: ctx.userId, name: actorName },
+      recordedBy: { id: ctx.userId, name: actorName },
+      items,
+      amounts,
+      totals,
+      discounts: input.cart.lines.map((l) => l.discount),
+      billDiscount: input.cart.billDiscount,
+      costs,
+      payments: paid.payments,
+      approvedBy: authority.approvedBy,
+      notes: input.cart.notes,
+      heldBillId: held?._id ?? null,
+      holder,
+    });
   });
   if (result.ok && result.replayed) {
     // The first attempt went through although its answer was lost. If the cart was changed since, say so instead of passing the old bill off as this one.

@@ -1,7 +1,7 @@
 import "server-only";
 import mongoose, { Types, type ClientSession } from "mongoose";
 import { DEFAULT_LOW_STOCK, MAX_QUANTITY, type MovementType } from "@/lib/inventory/constants";
-import { Inventory } from "@/models/Inventory";
+import { availableTo, Inventory, type OfflineHold } from "@/models/Inventory";
 import { StockMovement } from "@/models/StockMovement";
 import { StockOperation, type StockOperationDoc } from "@/models/StockOperation";
 
@@ -18,6 +18,8 @@ import { StockOperation, type StockOperationDoc } from "@/models/StockOperation"
  * - stock never goes below zero: a decrease only matches a row that has
  *   enough (a conditional atomic update), so two cashiers cannot both sell
  *   the last pair;
+ * - pairs set aside for an offline counter are taken by nobody else
+ *   (Inventory.offlineHolds, docs/offline.md);
  * - all or nothing: if any line is refused, no line of the operation stays
  *   applied;
  * - exactly once: repeating a request with the same key returns the first
@@ -46,6 +48,10 @@ export type StockLineInput = {
   expect?: number | null;
   /** Threshold for a branch row created by this line. */
   lowStockThreshold?: number;
+  /** An offline counter: this decrease may use the pairs set aside for it. */
+  holder?: Types.ObjectId | null;
+  /** Use those before free pairs: for bills the counter made offline. */
+  holdFirst?: boolean;
   snapshot: { productName: string; articleNumber: string; sku: string; size: string; colour: string; branchName: string };
 };
 
@@ -177,6 +183,7 @@ async function run(request: StockRequest, session: ClientSession | null): Promis
             type: l.type,
             delta: l.delta,
             expect: l.expect ?? null,
+            ...(l.holder ? { holder: l.holder, holdFirst: Boolean(l.holdFirst) } : {}),
             snapshot: { ...l.snapshot, threshold: String(l.lowStockThreshold ?? DEFAULT_LOW_STOCK) },
           })),
           reason: request.reason,
@@ -307,7 +314,17 @@ function stripThreshold(snapshot: Record<string, string>) {
   return rest;
 }
 
-type Row = { _id: Types.ObjectId; quantity: number; movementCount?: number; journal?: { m: string; before: number; after: number }[] };
+type Row = { _id: Types.ObjectId; quantity: number; movementCount?: number; journal?: { m: string; before: number; after: number; h?: number }[]; offlineHolds?: OfflineHold[] };
+
+const HOLDS = { $ifNull: ["$offlineHolds", []] };
+const heldPairs = (cond: unknown) => ({ $sum: { $map: { input: { $filter: { input: HOLDS, as: "x", cond } }, as: "x", in: "$$x.n" } } });
+/** Pairs set aside for counters other than this one. */
+export const heldByOthers = (holder: Types.ObjectId | null | undefined) => (holder ? heldPairs({ $ne: ["$$x.d", holder] }) : heldPairs(true));
+export const heldBy = (holder: Types.ObjectId) => heldPairs({ $eq: ["$$x.d", holder] });
+/** The row's holds with this counter's replaced by `pairs`. */
+export const withHold = (holder: Types.ObjectId, pairs: unknown) => ({
+  $filter: { input: { $concatArrays: [{ $filter: { input: HOLDS, as: "x", cond: { $ne: ["$$x.d", holder] } } }, [{ d: holder, n: pairs }]] }, as: "x", cond: { $gt: ["$$x.n", 0] } },
+});
 
 /** Applies one line to its branch row in a single atomic write. Safe to repeat. */
 async function applyLine(op: StockOperationDoc, i: number, session: ClientSession | null, retried = false): Promise<RowResult> {
@@ -327,21 +344,26 @@ async function applyLine(op: StockOperationDoc, i: number, session: ClientSessio
   const guard: Record<string, unknown> = { "journal.m": { $ne: m } };
   if (line.expect != null) guard.quantity = line.expect;
   else if (line.delta < 0) guard.quantity = { $gte: -line.delta };
+  if (line.delta < 0) guard.$expr = { $gte: [{ $subtract: ["$quantity", heldByOthers(line.holder)] }, -line.delta] };
   if (line.type === "opening") guard.movementCount = current ? 0 : { $in: [0, null] };
 
   const now = new Date();
   const threshold = Number(line.snapshot?.threshold ?? DEFAULT_LOW_STOCK);
   const quantity = { $ifNull: ["$quantity", 0] };
   const after = { $add: [quantity, line.delta] };
+  const takes = line.delta < 0 && line.holder ? line.holder : null;
+  // Every $set below reads the row as it was, so the quantity and the pairs set aside change together.
+  const taken = takes && (line.holdFirst ? { $min: [heldBy(takes), -line.delta] } : { $max: [0, { $subtract: [-line.delta, { $subtract: [quantity, heldPairs(true)] }] }] });
   const pipeline = [
     {
       $set: {
+        ...(takes ? { offlineHolds: withHold(takes, { $subtract: [heldBy(takes), taken] }) } : {}),
         productId: line.productId,
         quantity: after,
         lowStockThreshold: { $ifNull: ["$lowStockThreshold", Number.isFinite(threshold) ? threshold : DEFAULT_LOW_STOCK] },
         movementCount: { $add: [{ $ifNull: ["$movementCount", 0] }, 1] },
         lastMovementAt: now,
-        journal: { $concatArrays: [{ $ifNull: ["$journal", []] }, [{ m, before: quantity, after }]] },
+        journal: { $concatArrays: [{ $ifNull: ["$journal", []] }, [{ m, before: quantity, after, ...(taken ? { h: taken } : {}) }]] },
         createdAt: { $ifNull: ["$createdAt", now] },
         updatedAt: now,
       },
@@ -372,13 +394,18 @@ async function applyLine(op: StockOperationDoc, i: number, session: ClientSessio
 }
 
 function refuse(line: Line, row: Row | null): Extract<StockResult, { ok: false }> | null {
-  const available = row?.quantity ?? 0;
+  const inBranch = row?.quantity ?? 0;
+  const available = line.expect != null || !row ? inBranch : availableTo(row, line.holder);
   const label = describe(line);
   if (line.type === "opening" && row && (row.movementCount ?? 0) > 0) {
     return { ok: false, code: "opening_exists", message: `${label} already has stock history at this branch. Use Stock in instead of Opening stock.` };
   }
   if (line.expect != null && available !== line.expect) {
     return { ok: false, code: "changed", available, message: `Stock of ${label} changed to ${available} while you were counting. Check the count and try again.` };
+  }
+  const aside = row ? inBranch - availableTo(row, line.holder) : 0;
+  if (line.delta < 0 && aside > 0 && inBranch >= -line.delta && inBranch - aside < -line.delta) {
+    return { ok: false, code: "insufficient", available: inBranch - aside, message: `${aside} ${aside === 1 ? "pair" : "pairs"} of ${label} ${aside === 1 ? "is" : "are"} set aside for offline billing, so only ${inBranch - aside} can be taken. Sync that counter, or release its pairs under Offline billing.` };
   }
   if (line.expect == null && line.delta < 0 && available < -line.delta) {
     return { ok: false, code: "insufficient", available, message: `Only ${available} in stock for ${label}; cannot remove ${-line.delta}.` };
@@ -398,11 +425,13 @@ async function undo(op: StockOperationDoc, lines: number[]): Promise<boolean> {
   for (const i of lines) {
     const line = op.lines[i];
     const m = marker(op, i);
+    const given = { $ifNull: [{ $first: { $map: { input: { $filter: { input: "$journal", as: "j", cond: { $eq: ["$$j.m", m] } } }, as: "j", in: "$$j.h" } } }, 0] };
     const res = await Inventory.collection.findOneAndUpdate(
-      { shopId: op.shopId, branchId: line.branchId, variantId: line.variantId, "journal.m": m, ...(line.delta > 0 ? { quantity: { $gte: line.delta } } : {}) },
+      { shopId: op.shopId, branchId: line.branchId, variantId: line.variantId, "journal.m": m, ...(line.delta > 0 ? { $expr: { $gte: [{ $subtract: ["$quantity", heldByOthers(null)] }, line.delta] } } : {}) },
       [
         {
           $set: {
+            ...(line.delta < 0 && line.holder ? { offlineHolds: withHold(line.holder, { $add: [heldBy(line.holder), given] }) } : {}),
             quantity: { $subtract: ["$quantity", line.delta] },
             movementCount: { $subtract: ["$movementCount", 1] },
             journal: { $filter: { input: "$journal", cond: { $ne: ["$$this.m", m] } } },

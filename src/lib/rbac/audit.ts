@@ -39,7 +39,10 @@ export type AuditAction =
   | "receipt.settings_changed"
   | "receipt.link_changed"
   | "expense.changed"
-  | "report.settings_changed";
+  | "report.settings_changed"
+  | "offline.settings_changed"
+  | "offline.device_changed"
+  | "offline.bill_reviewed";
 
 /**
  * Records a change. Auditing must never undo the change it describes, so a
@@ -49,7 +52,7 @@ export async function audit(entry: {
   shopId: Types.ObjectId | null;
   actorId: string;
   action: AuditAction;
-  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "label" | "stock" | "supplier" | "purchase" | "sale" | "customer" | "expense";
+  targetType: "invitation" | "member" | "branch" | "shop" | "user" | "product" | "catalog" | "label" | "stock" | "supplier" | "purchase" | "sale" | "customer" | "expense" | "device";
   targetId: string;
   targetLabel?: string;
   details?: Record<string, unknown>;

@@ -6,19 +6,21 @@ import { createCustomerAction, type SaleResult } from "@/app/actions/sales";
 import { Dialog } from "@/components/inventory/kit";
 import { Notice, TextInput, inputClass, primarySmall, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
+import { mobileKey } from "@/lib/sales/constants";
 import type { CustomerPick } from "@/lib/sales/queries";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
 
 /** Find a customer by name or mobile, or add one with just those two details. */
-export function CustomerPicker({ slug, open, onClose, onPick }: { slug: string; open: boolean; onClose: () => void; onPick: (c: CustomerPick) => void }) {
+export type FindCustomers = (q: string, signal: AbortSignal) => Promise<CustomerPick[]>;
+export function CustomerPicker({ slug, open, onClose, onPick, find, local = false }: { slug: string; open: boolean; onClose: () => void; onPick: (c: CustomerPick) => void; find?: FindCustomers; /** Without internet a new customer is written on the bill, and added to the shop when it is synchronized. */ local?: boolean }) {
   return (
     <Dialog open={open} onClose={onClose} title="Customer" size="sm">
-      <Picker slug={slug} onPick={onPick} />
+      <Picker slug={slug} onPick={onPick} find={find} local={local} />
     </Dialog>
   );
 }
 
-function Picker({ slug, onPick }: { slug: string; onPick: (c: CustomerPick) => void }) {
+function Picker({ slug, onPick, find, local }: { slug: string; onPick: (c: CustomerPick) => void; find?: FindCustomers; local: boolean }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<CustomerPick[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -29,9 +31,12 @@ function Picker({ slug, onPick }: { slug: string; onPick: (c: CustomerPick) => v
     const timer = setTimeout(async () => {
       if (q.trim().length < 2) return setFound(null);
       try {
-        const res = await fetch(`/api/w/${slug}/customers?q=${encodeURIComponent(q)}`, { signal: controller.signal, cache: "no-store" });
-        if (!res.ok) throw new Error();
-        setFound((await res.json()).customers);
+        if (find) setFound(await find(q, controller.signal));
+        else {
+          const res = await fetch(`/api/w/${slug}/customers?q=${encodeURIComponent(q)}`, { signal: controller.signal, cache: "no-store" });
+          if (!res.ok) throw new Error();
+          setFound((await res.json()).customers);
+        }
         setFailed(false);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
@@ -41,9 +46,9 @@ function Picker({ slug, onPick }: { slug: string; onPick: (c: CustomerPick) => v
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, slug]);
+  }, [q, slug, find]);
 
-  if (adding) return <NewCustomer slug={slug} seed={q} onBack={() => setAdding(false)} onDone={onPick} />;
+  if (adding) return <NewCustomer slug={slug} local={local} seed={q} onBack={() => setAdding(false)} onDone={onPick} />;
   return (
     <div className="grid grid-cols-1 gap-4">
       <input data-autofocus="" type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers by name or mobile number" placeholder="Name or mobile number" className={cn(inputClass, "h-12")} />
@@ -71,7 +76,7 @@ function Picker({ slug, onPick }: { slug: string; onPick: (c: CustomerPick) => v
   );
 }
 
-function NewCustomer({ slug, seed, onBack, onDone }: { slug: string; seed: string; onBack: () => void; onDone: (c: CustomerPick) => void }) {
+function NewCustomer({ slug, local, seed, onBack, onDone }: { slug: string; local: boolean; seed: string; onBack: () => void; onDone: (c: CustomerPick) => void }) {
   const numeric = /\d{4}/.test(seed);
   const [name, setName] = useState(numeric ? "" : seed);
   const [mobile, setMobile] = useState(numeric ? seed : "");
@@ -80,6 +85,12 @@ function NewCustomer({ slug, seed, onBack, onDone }: { slug: string; seed: strin
   const save = async (e: FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (local) {
+      const digits = mobileKey(mobile);
+      const fieldErrors = { name: name.trim() ? undefined : "Enter the customer's name.", mobile: /^[6-9]\d{9}$/.test(digits) ? undefined : "Enter a 10-digit Indian mobile number." };
+      if (fieldErrors.name || fieldErrors.mobile) return setResult({ ok: false, fieldErrors });
+      return onDone({ id: "", name: name.trim(), mobile: digits, gstin: "" });
+    }
     setPending(true);
     try {
       const r = await createCustomerAction(slug, { name, mobile }, { quiet: true });

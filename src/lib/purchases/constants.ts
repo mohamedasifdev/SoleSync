@@ -93,4 +93,4 @@ export function addDays(date: string, days: number) {
 }
 
 /** Today in a time zone, as YYYY-MM-DD. */
-export const todayIn = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+export const todayIn = (timeZone: string, at = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);

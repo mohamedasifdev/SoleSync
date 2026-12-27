@@ -43,6 +43,9 @@
   --color-warning-soft: #fdf3e1;
   --color-critical: #c2412d;
   --color-critical-soft: #fbe9e5;
+  /* Work in progress, such as synchronizing */
+  --color-info: #2a6496;
+  --color-info-soft: #e7f0f8;
 
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 

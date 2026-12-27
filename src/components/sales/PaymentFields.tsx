@@ -38,7 +38,8 @@ export function readPayment(d: PaymentDraft, duePaise: number) {
 }
 
 /** How the customer pays: one method, or split over several. */
-export function PaymentFields({ duePaise, value, onChange }: { duePaise: number; value: PaymentDraft; onChange: (d: PaymentDraft) => void }) {
+export function PaymentFields({ duePaise, value, onChange, methods }: { duePaise: number; value: PaymentDraft; onChange: (d: PaymentDraft) => void; /** Only these may be used, such as offline. */ methods?: PayMethod[] }) {
+  const choices = PAY_METHODS.filter((m) => !methods || methods.includes(m.value));
   const id = useId();
   const { change, outside, outsidePaise } = readPayment(value, duePaise);
   const set = (i: number, part: Partial<PaymentRow>) => onChange({ ...value, confirmed: part.method || part.amount !== undefined ? false : value.confirmed, rows: value.rows.map((r, j) => (j === i ? { ...r, ...part } : r)) });
@@ -54,7 +55,7 @@ export function PaymentFields({ duePaise, value, onChange }: { duePaise: number;
               <label className="text-sm font-semibold text-ink">
                 Method
                 <select value={r.method} onChange={(e) => set(i, { method: e.target.value as PayMethod })} className={cn(inputClass, "mt-1")}>
-                  {PAY_METHODS.map((m) => (
+                  {choices.map((m) => (
                     <option key={m.value} value={m.value}>
                       {m.label}
                     </option>
@@ -81,7 +82,7 @@ export function PaymentFields({ duePaise, value, onChange }: { duePaise: number;
             </fieldset>
           ))}
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={value.rows.length >= 6} onClick={() => onChange({ ...value, confirmed: false, rows: [...value.rows, row("upi", used < duePaise ? paiseToInput(duePaise - used) : "")] })} className={secondarySmall}>
+            <button type="button" disabled={value.rows.length >= 6} onClick={() => onChange({ ...value, confirmed: false, rows: [...value.rows, row(choices[1]?.value ?? "cash", used < duePaise ? paiseToInput(duePaise - used) : "")] })} className={secondarySmall}>
               <Plus className="size-4" aria-hidden="true" />
               Add a method
             </button>
@@ -95,7 +96,7 @@ export function PaymentFields({ duePaise, value, onChange }: { duePaise: number;
           <fieldset>
             <legend className="text-sm font-semibold text-ink">Paid by</legend>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {PAY_METHODS.map((m) => (
+              {choices.map((m) => (
                 <label
                   key={m.value}
                   className={cn(
@@ -129,9 +130,11 @@ export function PaymentFields({ duePaise, value, onChange }: { duePaise: number;
               <input data-autofocus="" maxLength={60} value={value.rows[0].reference} onChange={(e) => set(0, { reference: e.target.value })} className={cn(inputClass, "mt-1.5")} />
             </label>
           )}
-          <button type="button" onClick={() => onChange({ split: true, confirmed: false, rows: [row("cash"), row("upi")] })} className="justify-self-start text-sm font-semibold text-forest-800 underline-offset-2 hover:underline">
-            Split between methods
-          </button>
+          {choices.length > 1 && (
+            <button type="button" onClick={() => onChange({ split: true, confirmed: false, rows: [row("cash"), row(choices[1].value)] })} className="justify-self-start text-sm font-semibold text-forest-800 underline-offset-2 hover:underline">
+              Split between methods
+            </button>
+          )}
         </>
       )}
 

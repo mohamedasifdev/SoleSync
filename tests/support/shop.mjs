@@ -10,10 +10,11 @@ export async function openShop(name) {
   const database = `solesync_test_${name}_${randomBytes(3).toString("hex")}`;
   url.pathname = `/${database}`;
   process.env.MONGODB_URI = url.href;
+  process.env.AUTH_SECRET ||= randomBytes(32).toString("hex"); // for signatures, never a real one
   const { default: mongoose } = await import("mongoose");
   const { connectDB } = await import("@/lib/db");
   await connectDB();
-  const models = Object.fromEntries(await Promise.all(["User", "Shop", "Branch", "ShopMembership", "Product", "ProductVariant", "Barcode", "StockCount", "Labels", "Inventory", "StockMovement", "Sales", "Purchasing", "Customer", "Supplier", "Expense", "SavedReport"].map(async (m) => [m, await import(`@/models/${m}`)])));
+  const models = Object.fromEntries(await Promise.all(["User", "Shop", "Branch", "ShopMembership", "Product", "ProductVariant", "Barcode", "StockCount", "Labels", "Inventory", "StockMovement", "Sales", "Purchasing", "Customer", "Supplier", "Expense", "SavedReport", "StockOperation", "Offline"].map(async (m) => [m, await import(`@/models/${m}`)])));
   const { User } = models.User;
   const { Shop } = models.Shop;
   const { Branch } = models.Branch;

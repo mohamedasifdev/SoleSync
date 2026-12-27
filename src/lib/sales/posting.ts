@@ -180,7 +180,7 @@ const outcome = (p: Pick<SalePostingDoc, "result">, replayed = true): SaleOutcom
 
 /** A repeated request gets the first result. A held bill's key is shared, so a different request for it is told instead. */
 function replay(p: SalePostingDoc, request: SaleRequest): SaleOutcome {
-  if (p.requestKey !== request.requestKey) return { ok: false, message: `This held bill was already billed as ${p.result!.number}.` };
+  if (p.requestKey !== request.requestKey) return { ok: false, message: `This held bill was already billed as ${p.result!.number}.`, reason: "already_billed" };
   return outcome(p);
 }
 
@@ -231,7 +231,7 @@ async function inTransaction(ctx: WorkspaceContext, request: SaleRequest, plan: 
       fault("after-posting");
       if (b.payload.stock?.lines.length) {
         const r = await applyStock(stockRequest(base, b.payload.stock), session);
-        if (!r.ok) throw new Refused({ ok: false, message: r.message });
+        if (!r.ok) throw new Refused({ ok: false, message: r.message, reason: "stock" });
       }
       fault("after-stock");
       await writeRecords(base, b.payload, session);
@@ -343,7 +343,7 @@ async function execute(posting: SalePostingDoc): Promise<{ ok: true } | Refusal>
     if (!r.ok) {
       if (r.code === "busy") throw new Error("The stock change is still in progress.");
       await SalePosting.deleteOne({ _id: posting._id, status: "pending" });
-      return { ok: false, message: r.message };
+      return { ok: false, message: r.message, reason: "stock" };
     }
   }
   fault("after-stock");

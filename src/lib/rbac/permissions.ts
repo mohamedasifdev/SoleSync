@@ -75,6 +75,9 @@ export const PERMISSIONS = {
   "receipts.history": "See how bills were printed and shared",
   "customers.manage": "Add, edit and look up customers",
   "customers.totals": "See how much customers have bought",
+  "offline.use": "Bill without internet on a prepared counter",
+  "offline.review": "Decide offline bills that need review",
+  "offline.manage": "Set up offline billing and its counters",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -108,6 +111,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "receipts.history",
     "customers.manage",
     "customers.totals",
+    "offline.use",
+    "offline.review",
   ],
   staff: ["workspace.view", "branches.view", "reports.own", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage"],
 };
@@ -116,7 +121,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 export const GRANTABLE: Record<Role, readonly Permission[]> = {
   owner: [],
   manager: ["counts.approve", "barcodes.manage", "labels.templates", "expenses.view", "expenses.manage"],
-  staff: ["labels.print", "counts.manage"],
+  staff: ["labels.print", "counts.manage", "offline.use"],
 };
 
 /** The role's permissions plus what this member was given. */

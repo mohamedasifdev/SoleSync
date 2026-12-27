@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { OfflineIndicator } from "@/components/offline/Indicator";
 import { InstallBanner } from "@/components/pwa/InstallApp";
 import { MobileNav, Sidebar } from "@/components/workspace/shell/Sidebar";
 import { NotificationsMenu, ProfileMenu } from "@/components/workspace/shell/TopMenus";
@@ -7,7 +8,8 @@ import { Container } from "@/components/ui/Container";
 import { loadNotifications } from "@/lib/dashboard/data";
 import { navFor } from "@/lib/dashboard/modules";
 import { DEFAULT_ACCENT } from "@/lib/shop/branding";
-import { requireWorkspace } from "@/lib/rbac/context";
+import { offlineSettings } from "@/lib/offline/settings";
+import { can, requireWorkspace } from "@/lib/rbac/context";
 import { findOwnedWorkspace, listUserWorkspaces } from "@/lib/shop/workspace";
 
 /**
@@ -28,7 +30,9 @@ export default function WorkspaceLayout({ children, params }: LayoutProps<"/w/[s
         </Suspense>
         {children}
         <div className="contents print:hidden">
-          <InstallBanner />
+          <Suspense fallback={null}>
+            <InstallBanner />
+          </Suspense>
         </div>
       </div>
     </div>
@@ -56,7 +60,7 @@ async function WorkspaceTopBar({ params }: { params: Promise<{ slug: string }> }
   const { slug } = await params;
   // Same per-request lookup as the page below; the page never relies on this alone.
   const { user, ctx } = await requireWorkspace(slug);
-  const [workspaces, owned, notifications] = await Promise.all([listUserWorkspaces(user.id), findOwnedWorkspace(user.id), loadNotifications(ctx)]);
+  const [workspaces, owned, notifications, offline] = await Promise.all([listUserWorkspaces(user.id), findOwnedWorkspace(user.id), loadNotifications(ctx), offlineSettings(ctx.shop.id)]);
   const current = workspaces.find((w) => w.slug === ctx.shop.slug) ?? {
     slug: ctx.shop.slug,
     displayName: ctx.shop.displayName,
@@ -72,6 +76,7 @@ async function WorkspaceTopBar({ params }: { params: Promise<{ slug: string }> }
         <WorkspaceSwitcher current={current} workspaces={workspaces} canCreateShop={!owned} isSuperAdmin={user.platformRole === "super_admin"} />
       </div>
       <BranchSwitcher slug={ctx.shop.slug} branches={ctx.branches.filter((b) => b.status === "active")} currentId={ctx.currentBranch?.id ?? null} />
+      <OfflineIndicator slug={ctx.shop.slug} shopId={String(ctx.shop.id)} userId={ctx.userId} branchId={ctx.currentBranch?.id ?? null} enabled={can(ctx, "offline.use") && offline.enabled} />
       <NotificationsMenu items={notifications} />
       <ProfileMenu name={user.name} email={user.email} role={ctx.role} slug={ctx.shop.slug} isSuperAdmin={user.platformRole === "super_admin"} />
     </TopBarFrame>

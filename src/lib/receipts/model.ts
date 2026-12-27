@@ -42,7 +42,7 @@ export type ReceiptDoc = {
   number: string;
   title: string;
   subtitle: string;
-  /** Printed large across the top; set only for a cancelled bill. */
+  /** Printed large across the top; set only for a cancelled or provisional bill. */
   banner: string;
   shop: { name: string; branch: string; address: string; contact: string[]; gstin: string; state: string; logoUrl: string | null; logoSize: ReceiptSettings["logoSize"] };
   facts: DocRow[];
@@ -240,6 +240,8 @@ function saleDoc({ sale, returns }: SaleSource, o: DocOptions): ReceiptDoc {
     facts: [
       { label: L.number, value: sale.number },
       { label: L.date, value: docDate(sale.createdAt, o.shop.timeZone, L) },
+      // Made without internet: when it was sold, and the reference on the slip the customer may already have.
+      ...(sale.offline ? [{ label: L.soldAt, value: docDate(sale.offline.soldAt, o.shop.timeZone, L) }, { label: L.provisional, value: sale.offline.reference }] : []),
       ...(s.showCashier && !isPublic ? [{ label: L.cashier, value: sale.cashierName }] : []),
       ...(sale.exchangeOf ? [{ label: L.exchangeOf, value: sale.exchangeOf.saleNumber }] : []),
       ...(sale.supplyType === "inter" ? [{ label: L.placeOfSupply, value: place }] : []),

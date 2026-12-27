@@ -92,6 +92,9 @@ export type SellerSnapshot = { name: string; address: string; phone: string; gst
 
 export type ReturnedLine = { line: number; quantity: number };
 
+/** A bill first made without internet. createdAt is when the server recorded it; soldAt is when it happened. */
+export type OfflineOrigin = { reference: string; operationId: string; deviceId: Types.ObjectId; deviceName: string; soldAt: Date };
+
 export type SaleDoc = {
   _id: Types.ObjectId;
   shopId: Types.ObjectId;
@@ -118,6 +121,8 @@ export type SaleDoc = {
   heldBillId: Types.ObjectId | null;
   /** Set on the replacement bill of an exchange. */
   exchangeOf: { saleId: Types.ObjectId; saleNumber: string; returnId: Types.ObjectId; returnNumber: string } | null;
+  /** Absent on bills made online. */
+  offline?: OfflineOrigin | null;
   // Caches, always recalculated from the returns that exist.
   status: SaleStatus;
   returned: ReturnedLine[];
@@ -176,6 +181,7 @@ const saleSchema = new Schema(
     notes: str,
     heldBillId: optionalRef,
     exchangeOf: { type: Schema.Types.Mixed, default: null },
+    offline: { type: new Schema({ reference: { type: String, required: true }, operationId: { type: String, required: true }, deviceId: ref, deviceName: str, soldAt: { type: Date, required: true } }, { _id: false }), default: undefined },
     status: { type: String, enum: ["completed", "part_returned", "returned", "cancelled"], default: "completed" },
     returned: [{ _id: false, line: money, quantity: money }],
     refundedPaise: money,
@@ -194,6 +200,8 @@ saleSchema.index({ shopId: 1, "lines.variantId": 1 });
 saleSchema.index({ shopId: 1, "lines.productId": 1 });
 // A held bill can become one sale only.
 saleSchema.index({ shopId: 1, heldBillId: 1 }, { unique: true, partialFilterExpression: { heldBillId: { $type: "objectId" } } });
+// Backs up the posting key: one offline bill can become one sale only.
+saleSchema.index({ shopId: 1, "offline.operationId": 1 }, { unique: true, partialFilterExpression: { "offline.operationId": { $type: "string" } } });
 protect(saleSchema, "Bills", ["status", "returned", "refundedPaise", "lockToken", "lockedUntil"]);
 export const Sale = model<SaleDoc>("Sale", saleSchema);
 

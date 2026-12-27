@@ -221,7 +221,7 @@ async function billList(s: ReportScope): Promise<Body> {
     date: { $gte: scope.from, $lte: scope.to },
     ...scope.bill,
     ...lines,
-    ...(hour === null ? {} : { $expr: { $eq: [{ $hour: { date: "$createdAt", timezone: s.timeZone } }, hour] } }),
+    ...(hour === null ? {} : { $expr: { $eq: [{ $hour: { date: { $ifNull: ["$offline.soldAt", "$createdAt"] }, timezone: s.timeZone } }, hour] } }),
   };
   const [total, docs, [sum, before]] = await Promise.all([
     Sale.countDocuments(match),

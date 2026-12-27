@@ -50,6 +50,9 @@ async function zxingReader(): Promise<Reader> {
   };
 }
 
+/** Downloads what the camera needs, whichever reader this browser uses, so that it also works without internet. */
+export const warmReader = () => zxingReader().then(() => undefined);
+
 let reader: Promise<Reader> | null = null;
 export function loadReader() {
   reader ??= nativeReader().then((n) => n ?? zxingReader());

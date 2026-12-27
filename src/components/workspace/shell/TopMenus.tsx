@@ -35,7 +35,7 @@ export function NotificationsMenu({ items }: { items: Notification[] }) {
           {count === 0 ? (
             <div className="px-2 pb-2 text-sm">
               <p className="text-ink">Nothing needs your attention.</p>
-              <p className="mt-1 text-muted">Invitations and discount approvals that are waiting appear here.</p>
+              <p className="mt-1 text-muted">Invitations, discount approvals and offline bills that are waiting appear here.</p>
             </div>
           ) : (
             <ul className="space-y-0.5">

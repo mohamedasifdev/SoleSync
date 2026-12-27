@@ -30,6 +30,7 @@ npm run build
 npm start
 npm run lint
 npm test                                  # unit and integration tests, in throwaway databases
+npm run test:browser                      # offline billing in a real Chrome; run npm run build first
 npm run barcodes:backfill -- --dry-run    # shop barcodes for older products: show what would change
 npm run email:check                       # test SMTP login (reads .env.local)
 npm run email:check -- you@example.com    # ...and send one test email
@@ -327,7 +328,7 @@ Sales, returns and money entries cannot be edited or deleted; corrections are ne
 | Cancel a bill, daily summary, customer totals | yes | yes | no |
 | Cost and gross profit, billing settings | yes | no | no |
 
-Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. Offline billing is not part of this phase.
+Payments are recorded by the cashier ("manual"); nothing is verified with a bank or gateway. For billing without internet see Phase 11.
 
 ## Invoices & receipts (Phase 8.1)
 
@@ -409,3 +410,13 @@ Supplier payments and lasting purchases (furniture, equipment) are never running
 **Limits.** A report covers up to three years. Excel and CSV hold up to 20,000 rows, PDF and print 3,000; a file that is cut says so.
 
 **GST** figures are for checking with an accountant. SoleSync files nothing and does not produce GSTR files.
+
+## Offline billing (Phase 11)
+
+Pages: `/w/[slug]/offline` (this device, bills to review, counters and settings) and `/offline` (the counter without internet). Code: `src/lib/offline` (server), `src/lib/offline/client` (browser), `src/components/offline`. How it works, its security and its limits: [docs/offline.md](docs/offline.md).
+
+**To start.** The owner turns it on under Offline billing, Counters and settings, and gives cashiers the permission on the Team page. Then each person opens Offline billing on their billing computer, chooses "Prepare this device" and sets a PIN. It is off for every shop until then. No new environment variables are needed; authorizations are signed with keys derived from `AUTH_SECRET`, so changing that secret means preparing the counters again.
+
+**Stock.** Each counter gets pairs set aside for it while online and can sell only those offline, so two counters can never sell the same pair.
+
+**Numbers.** An offline bill has a provisional reference and is not a tax invoice. The official number is given when it is synchronized.

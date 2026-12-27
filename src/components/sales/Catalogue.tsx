@@ -1,7 +1,7 @@
 "use client";
 
 import { PackageSearch, Search, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Swatch, Thumb } from "@/components/inventory/kit";
 import { inputClass } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
@@ -26,6 +26,7 @@ export function Catalogue({
   onPick,
   version,
   inputRef,
+  load,
 }: {
   slug: string;
   branchId: string;
@@ -37,7 +38,10 @@ export function Catalogue({
   /** Changes when stock has moved, to load the results again. */
   version: number;
   inputRef?: Ref<HTMLInputElement>;
+  /** Where products come from, when not simply from the server. */
+  load?: (query: Record<string, string>, signal?: AbortSignal) => Promise<CatalogueData>;
 }) {
+  const ask = useCallback((query: Record<string, string>, signal?: AbortSignal) => (load ? load(query, signal) : fetchCatalogue(slug, { branch: branchId, ...query }, signal)), [load, slug, branchId]);
   const [q, setQ] = useState("");
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
@@ -53,7 +57,7 @@ export function Catalogue({
     const timer = setTimeout(async () => {
       setState("loading");
       try {
-        const result = await fetchCatalogue(slug, { branch: branchId, q, brand, category }, controller.signal);
+        const result = await ask({ q, brand, category }, controller.signal);
         if (turn !== latest.current) return;
         setData(result);
         setState("idle");
@@ -65,7 +69,7 @@ export function Catalogue({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [slug, branchId, q, brand, category, version, again]);
+  }, [ask, q, brand, category, version, again]);
 
   const onKeyDown = async (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
@@ -73,7 +77,7 @@ export function Catalogue({
     const code = e.currentTarget.value.trim();
     if (!code) return;
     try {
-      const result = await fetchCatalogue(slug, { branch: branchId, q: code });
+      const result = await ask({ q: code });
       const product = result.products.find((p) => p.variants.some((v) => v.id === result.exact));
       const variant = product?.variants.find((v) => v.id === result.exact);
       if (!product || !variant) {

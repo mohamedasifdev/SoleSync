@@ -52,7 +52,7 @@ async function SaleDetail({ params }: PageProps<"/w/[slug]/sales/[saleId]">) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <SalePill kind={s.status} />
-            {when(s.createdAt, timeZone)}, {s.branchName}
+            {when(s.offline?.soldAt ?? s.createdAt, timeZone)}, {s.branchName}
           </span>
         }
         actions={
@@ -91,6 +91,12 @@ async function SaleDetail({ params }: PageProps<"/w/[slug]/sales/[saleId]">) {
                 {s.exchangeOf.saleNumber}
               </Link>
               .
+            </p>
+          )}
+          {s.offline && (
+            <p className="rounded-2xl bg-mint-50 px-5 py-3 text-sm text-ink ring-1 ring-mint-200">
+              Sold without internet as <strong>{s.offline.reference}</strong>
+              {s.offline.deviceName && ` on ${s.offline.deviceName}`}. This bill was issued {when(s.createdAt, timeZone)}, when it was synchronized.
             </p>
           )}
           {missing.length > 0 && (

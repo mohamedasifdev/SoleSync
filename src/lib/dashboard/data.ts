@@ -4,6 +4,8 @@ import { can, type WorkspaceContext } from "@/lib/rbac/context";
 import { roleSeesAllBranches, type Role } from "@/lib/rbac/permissions";
 import { listInvitations, listMembers } from "@/lib/rbac/team";
 import { inventoryHeadline } from "@/lib/inventory/stock";
+import { pendingDevices } from "@/lib/offline/devices";
+import { waitingReviews } from "@/lib/offline/review";
 import { addDays } from "@/lib/purchases/constants";
 import { salesFigures, waitingApprovals, type SalesFigures } from "@/lib/sales/queries";
 import { Types } from "mongoose";
@@ -157,6 +159,23 @@ export async function loadNotifications(ctx: WorkspaceContext): Promise<Notifica
       title: `${approvals} ${approvals === 1 ? "discount is" : "discounts are"} waiting for approval`,
       detail: "The bill is held until someone decides.",
       href: `${base}/billing/held`,
+    });
+  }
+  const [bills, counters] = await Promise.all([waitingReviews(ctx), pendingDevices(ctx)]);
+  if (bills > 0) {
+    items.push({
+      id: "offline-bills",
+      title: `${bills} offline ${bills === 1 ? "bill needs" : "bills need"} a decision`,
+      detail: "The customer has paid, but the bill could not be recorded.",
+      href: `${base}/offline/review`,
+    });
+  }
+  if (counters > 0) {
+    items.push({
+      id: "offline-counters",
+      title: `${counters} offline ${counters === 1 ? "counter is" : "counters are"} waiting for approval`,
+      detail: "Approve or refuse under Offline billing.",
+      href: `${base}/offline/counters`,
     });
   }
   if (can(ctx, "invitations.manage")) {

@@ -56,10 +56,14 @@ async function Billing({ params, searchParams }: PageProps<"/w/[slug]/billing">)
         held={held}
         heldCount={waiting.length}
         receipt={receipt}
+        scope={offlineScope(ctx, branch.id)}
       />
     </>
   );
 }
+
+/** Bills already on the device are sent by the status in the top bar, whatever the permission is now. */
+const offlineScope = (ctx: WorkspaceContext, branchId: string) => (can(ctx, "offline.use") ? { slug: ctx.shop.slug, shopId: String(ctx.shop.id), userId: ctx.userId, branchId } : null);
 
 async function loadHeld(ctx: WorkspaceContext, id: string, branchId: string): Promise<{ cart: CounterCart; label: string; version: string } | null> {
   const doc = await findHeld(ctx, id);
