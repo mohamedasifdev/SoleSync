@@ -26,6 +26,8 @@ import { key, openShop } from "./shop.mjs";
 const at = (iso) => mock.timers.setTime(Date.parse(iso));
 mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T10:00:00+05:30") });
 const s = await openShop("april");
+// The database deletes expired documents by its own clock, which is months ahead of this one.
+for (const m of Object.values(s.mongoose.models)) for (const [fields, o] of m.schema.indexes()) if ("expireAfterSeconds" in o) await m.collection.dropIndex(Object.entries(fields).flat().join("_"));
 const load = (...m) => Promise.all(m.map((x) => import(`@/lib/${x}`)));
 const [billing, saleRules, returns, customers, buying, payments, back, suppliers, buyRules, expenses, expenseRules, stock, build, saved, saleQueries] = await load("sales/billing", "sales/validation", "sales/returns", "sales/customers", "purchases/receiving", "purchases/payments", "purchases/returns", "purchases/suppliers", "purchases/validation", "expenses/expenses", "expenses/validation", "inventory/stock", "reports/build", "reports/saved", "sales/queries");
 const ok = (r) => {

@@ -53,7 +53,7 @@ export const otherTools: Tool[] = [
       const branch = branchByName(ctx, a.branch);
       const r = await findInsights(ctx, branch?.id);
       return {
-        data: { read_at: r.asOf, found_by: "Fixed rules, not a forecast.", checked: r.checked, findings: r.items.map((i) => ({ finding: i.title, records: i.data, period: i.period, reason: i.why, suggestion: i.action, limits: i.limits })), ...(r.items.length ? {} : { result: "Nothing stands out by these rules." }) },
+        data: { read_at: r.asOf, found_by: "Fixed rules, not a forecast.", checked: r.checked, findings: r.items.map((i) => ({ finding: i.title, records: i.key === "overdue" || i.key === "due" ? "The suppliers and dates are on the card." : i.data, period: i.period, reason: i.why, suggestion: i.action, limits: i.limits })), ...(r.items.length ? {} : { result: "Nothing stands out by these rules." }) },
         blocks: [{ kind: "insights", id: "insights", asOf: r.asOf, items: r.items, checked: r.checked }],
         call: a,
       };

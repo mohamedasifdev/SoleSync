@@ -26,13 +26,29 @@ const TIMEOUT_MS = 20_000;
 
 export const toolsFor = (ctx: WorkspaceContext) => TOOLS.filter((t) => t.allowed((p: Permission) => can(ctx, p)));
 
+/** Fields that mean the same in every lookup are explained once, in the rules (prompt.ts). */
+const SHARED = ["period", "from", "to", "branch", "product", "category", "brand", "compare", "split"];
+/**
+ * A schema as the model needs it. It is sent with every request and counts
+ * against the daily allowance, so limits only the server cares about stay
+ * out. runTool checks the arguments against the full schema all the same.
+ */
+function lean(schema: Record<string, unknown>) {
+  const properties = Object.fromEntries(
+    Object.entries((schema.properties ?? {}) as Record<string, Record<string, unknown>>).map(([k, p]) => {
+      const described = p.description && !(SHARED.includes(k) && p.description) ? { description: p.description } : {};
+      return [k, { type: p.type, ...(p.enum && k !== "period" && k !== "versus_period" ? { enum: p.enum } : {}), ...described }];
+    }),
+  );
+  return { type: "object", properties, ...((schema.required as string[] | undefined)?.length ? { required: schema.required } : {}) };
+}
+
 export function toolSpecs(ctx: WorkspaceContext): ToolSpec[] {
   const pages = pagesFor((p) => can(ctx, p));
   return toolsFor(ctx).map((t) => {
     const schema = z.toJSONSchema(t.input, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
-    delete schema.$schema;
     if (t.name === "open_page") schema.properties = { page: { type: "string", enum: pages } };
-    return { name: t.name, description: t.about, schema };
+    return { name: t.name, description: t.about, schema: lean(schema) };
   });
 }
 
@@ -44,7 +60,8 @@ export async function runTool(ctx: WorkspaceContext, name: string, input: unknow
   const t = byName.get(name);
   if (!t) return refuse("There is no such lookup.");
   if (!t.allowed((p: Permission) => can(ctx, p))) return refuse("This person's role cannot open this information. Say so politely; the shop owner decides who may see it.");
-  const parsed = t.input.safeParse(input ?? {});
+  // null: the service sent arguments that are not JSON. They are refused, never read as "no arguments".
+  const parsed = t.input.safeParse(input === undefined ? {} : input);
   if (!parsed.success) return refuse(`The request was not understood: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

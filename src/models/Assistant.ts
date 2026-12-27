@@ -98,6 +98,8 @@ export type AiUsageDoc = {
   lookups: number;
   /** Millionths of a US dollar, worked out from published prices; null when the price is not known. */
   costMicros: number | null;
+  /** Of the AI service's free daily allowance. */
+  units: number;
   ms: number;
   createdAt: Date;
 };
@@ -116,6 +118,7 @@ const usageSchema = new Schema(
     requests: { type: Number, default: 0 },
     lookups: { type: Number, default: 0 },
     costMicros: { type: Number, default: null },
+    units: { type: Number, default: 0 },
     ms: { type: Number, default: 0 },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

@@ -25,7 +25,7 @@ export type AiSettings = {
   /** Questions the whole shop may ask in a month. */
   monthlyPerShop: number;
 };
-export const DEFAULT_AI: AiSettings = { enabled: false, roles: ["manager", "staff"], language: "auto", retentionDays: 90, dailyPerPerson: 50, monthlyPerShop: 1000 };
+export const DEFAULT_AI: AiSettings = { enabled: false, roles: ["manager", "staff"], language: "auto", retentionDays: 90, dailyPerPerson: 20, monthlyPerShop: 1000 };
 
 const count = (max: number) => z.coerce.number({ error: "Enter a number." }).int("Use a whole number.").min(1, "Allow at least 1.").max(max, `At most ${max.toLocaleString("en-IN")}.`);
 export const aiSettingsSchema = z.object({

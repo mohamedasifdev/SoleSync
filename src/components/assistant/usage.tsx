@@ -9,7 +9,7 @@ const usd = (micros: number) => {
   return `$${n.toFixed(n > 0 && n < 0.1 ? 4 : 2)}`;
 };
 
-export function UsageFigures({ u, more = [] }: { u: UsageSum; more?: Metric[] }) {
+export function UsageFigures({ u, more = [], free = false }: { u: UsageSum; more?: Metric[]; /** The AI service costs nothing. */ free?: boolean }) {
   const m = (key: string, label: string, value: number): Metric => ({ key, label, type: "int", value, help: "" });
   return (
     <>
@@ -20,7 +20,7 @@ export function UsageFigures({ u, more = [] }: { u: UsageSum; more?: Metric[] })
         <p className="text-muted">Estimated cost</p>
         <p className="mt-0.5 text-2xl font-bold text-ink tabular-nums">{usd(u.costMicros)}</p>
         <p className="mt-1.5 max-w-prose text-ink-soft">
-          Worked out from published prices without tax. It is not a bill: the AI service&apos;s own invoice decides, and it goes to whoever runs SoleSync.
+          {free ? "The AI service runs on a free plan. When the day's allowance is used up the assistant stops until the next day, and nothing is charged." : "Worked out from published prices without tax. It is not a bill: the AI service's own invoice decides, and it goes to whoever runs SoleSync."}
           {u.unpriced > 0 && ` ${u.unpriced} questions used a model whose price is not known and are not in it.`}
         </p>
       </div>

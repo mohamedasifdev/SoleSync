@@ -193,7 +193,7 @@ export const businessTools: Tool[] = [
     input: z.strictObject({ supplier: z.string().trim().min(1).max(60).optional().describe("One supplier, by name.") }),
     run: async (ctx, a) => {
       const want = a.supplier?.toLowerCase();
-      const r = await runReport(ctx, "suppliers", { view: "ageing" }, { title: "What is owed to suppliers", chart: want ? false : "due", metrics: want ? [] : undefined, only: want ? (x) => String(x.cells.name).toLowerCase().includes(want) : undefined });
+      const r = await runReport(ctx, "suppliers", { view: "ageing" }, { title: "What is owed to suppliers", people: true, chart: want ? false : "due", metrics: want ? [] : undefined, only: want ? (x) => String(x.cells.name).toLowerCase().includes(want) : undefined });
       // Balances are as of now, whatever period the report was opened with.
       return { data: { ...r.data, period: "now" }, blocks: [{ ...r.block, period: "Now" }], call: a };
     },
@@ -204,7 +204,7 @@ export const businessTools: Tool[] = [
     about: "Goods bought in a period: pairs received and orders by time, product, category, brand or branch, or the list of purchase orders. Amounts only for the owner.",
     allowed: reportAllowed("purchases"),
     input: z.strictObject({ ...periodInput, ...branchInput, ...productInput, split: by(["time", "product", "category", "brand", "branch", "orders"]), ...compare }),
-    run: (ctx, { split, compare: c, ...a }) => simpleReport(ctx, "purchases", a, { view: split, ...cmp(c) }),
+    run: (ctx, { split, compare: c, ...a }) => simpleReport(ctx, "purchases", a, { view: split, ...cmp(c) }, { hide: ["supplier"] }),
   }),
   tool({
     name: "customer_analytics",

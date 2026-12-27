@@ -35,6 +35,8 @@ export type AiProvider = {
   /** Shown to the owner: whose service the figures are sent to. */
   company: string;
   model: string;
+  /** Set for a service with a free daily allowance and no billing: how much of it SoleSync may use, and what a request took. */
+  free?: { dailyUnits: number; unitsOf: (u: Usage) => number };
   stream(request: ModelRequest): AsyncGenerator<ModelEvent>;
 };
 

@@ -7,13 +7,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { ctx, R, s } from "../support/april.mjs";
-import { fakeClaude, resultsIn } from "../support/fake-claude.mjs";
+import { fakeClaude, freeEnv, resultsIn } from "../support/fake-claude.mjs";
 import { key } from "../support/shop.mjs";
 
 const fake = await fakeClaude(() => ({ text: "Hello." }));
-Object.assign(process.env, { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_API_KEY: "simulated-key" });
-delete process.env.AI_PROVIDER;
-delete process.env.AI_MODEL;
+Object.assign(process.env, freeEnv(fake));
 const { runTool, toolSpecs } = await import("@/lib/ai/tools");
 const { ask, figuresAgain, openAssistant } = await import("@/lib/ai/service");
 const { saveAiSettings } = await import("@/lib/ai/save-settings");
@@ -154,20 +152,25 @@ test("text in records is handed over as data and cannot leave its place", async 
 test("nothing secret or personal is ever sent to the AI service", async () => {
   const calls = ["customer_analytics", "staff_activity", "payment_methods", "supplier_dues", "return_analysis", "purchase_history"].map((name) => ({ name, input: name === "supplier_dues" ? {} : APRIL }));
   fake.set(greedy(calls.slice(0, 6)));
-  const r = await talk(ctx, { question: "Call Kumar on 98765 43210 or +91-9876543210, kumar@example.test. Top customers?" });
+  const r = await talk(ctx, { question: "Kumar Stores ku call pannu, 98765 43210 or +91-9876543210, kumar@example.test. Top customers?" });
   const sent = JSON.stringify(fake.state.requests.map((x) => x.body));
-  assert.doesNotMatch(sent, /9876543210|98765 43210|9840012345|kumar@example|Kumar Stores|33BBBBB1111B1Z5|33AAAAA0000A1Z5|Test Owner|test\.owner@/);
+  assert.doesNotMatch(sent, /9876543210|98765 43210|9840012345|kumar@example|Kumar Stores|Kovai Leather|33BBBBB1111B1Z5|33AAAAA0000A1Z5|Test Owner|test\.owner@/);
   assert.match(sent, /\[mobile number\] or \[mobile number\], \[email address\]/);
   assert.doesNotMatch(sent, new RegExp([s.alpha._id, s.main._id, s.people.owner._id, "mongodb", "simulated-key", process.env.AUTH_SECRET].map(String).join("|")));
-  // The person still sees the names on the card.
-  assert.match(JSON.stringify(r.blocks), /Kumar Stores/);
+  assert.match(sent, /\[customer\] ku call pannu/);
+  // The person still sees the names on the card, and their own words in the history.
+  assert.match(JSON.stringify(r.blocks), /Kumar Stores[\s\S]*Kovai Leather|Kovai Leather[\s\S]*Kumar Stores/);
   const saved = await s.AiMessage.find({ conversationId: r.id }).lean();
   assert.doesNotMatch(JSON.stringify(saved), /43210/);
+  assert.match(saved[0].text, /Kumar Stores/);
 });
 
 test("an article number or price is not mistaken for a mobile number", async () => {
   const { withoutContacts } = await import("@/lib/ai/private");
-  for (const x of ["2000000000123 stock?", "₹9,87,654", "article 90001", "8901234567890"]) assert.equal(withoutContacts(x), x);
+  for (const x of ["2000000000123 stock?", "₹9,87,654", "article 90001", "8901234567890", "890 1234 5678 stock", "SKU AB-1234", "size 8 @ 499"]) assert.equal(withoutContacts(x), x);
+  for (const [x, y] of [["33AAAAA0000A1Z5", "[GSTIN]"], ["ABCPK1234F", "[PAN]"], ["kumar@okaxis", "[UPI ID]"], ["2345 6789 0123", "[Aadhaar number]"], ["4111 1111 1111 1111", "[card number]"], ["HDFC0001234", "[IFSC]"]]) assert.equal(withoutContacts(`pay ${x} now`), `pay ${y} now`);
+  const { withoutNames } = await import("@/lib/ai/private");
+  assert.equal(withoutNames("Ravi, RAVI KUMAR and Ravikumar", ["Ravi", "Ravi Kumar"]), "[customer], [customer] and Ravikumar");
 });
 
 test("the model gets no way to write: every lookup leaves the database as it was", async () => {
@@ -200,11 +203,11 @@ test("off means off, for the shop and for a role", async () => {
   await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: false });
   assert.equal((await talk(ctx, { question: "Hi" })).error.code, "off");
   assert.equal(fake.state.requests.length, 1);
-  const kept = process.env.ANTHROPIC_API_KEY;
+  const kept = process.env.CLOUDFLARE_AI_TOKEN;
   await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: true });
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.CLOUDFLARE_AI_TOKEN;
   assert.equal((await talk(ctx, { question: "Hi" })).error.code, "not_configured");
-  process.env.ANTHROPIC_API_KEY = kept;
+  process.env.CLOUDFLARE_AI_TOKEN = kept;
 });
 
 test("only the owner changes settings, and they hold no key", async () => {
@@ -243,6 +246,6 @@ test("the addresses refuse strangers, other sites' forms and odd bodies", async 
   assert.equal((await action.POST(post({}), params({ action: "constructor" }))).status, 404);
   const open = await action.POST(post({}), params({ action: "open" }));
   assert.equal(open.headers.get("cache-control"), "no-store");
-  assert.doesNotMatch(await open.text(), /simulated-key|ANTHROPIC/);
+  assert.doesNotMatch(await open.text(), /simulated-key|ANTHROPIC|CLOUDFLARE/);
   assert.ok((await authorize("test-alpha", "ai.manage")).ok);
 });

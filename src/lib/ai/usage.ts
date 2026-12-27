@@ -41,10 +41,22 @@ export async function spentThisMonthMicros() {
   return row?.n ?? 0;
 }
 
+/** Set aside for a question still being answered, whose real use is not known yet. */
+const RUNNING_UNITS = 200;
+/** Of a free allowance that starts again at 00:00 UTC, by all shops together. */
+export async function freeUsedToday() {
+  const [row] = await AiUsage.aggregate<{ n: number }>([
+    { $match: { createdAt: { $gte: new Date(`${utcDay()}T00:00:00Z`) } } },
+    { $group: { _id: null, n: { $sum: { $cond: [{ $and: [{ $eq: ["$outcome", "running"] }, { $gte: ["$createdAt", new Date(Date.now() - 180_000)] }] }, RUNNING_UNITS, "$units"] } } } },
+  ]);
+  return row?.n ?? 0;
+}
+
 /** Counts one question, or says which limit is reached. today: the shop's own date. */
-export async function reserve(ctx: WorkspaceContext, settings: AiSettings, today: string): Promise<{ ok: true; release: () => Promise<unknown> } | { ok: false; code: AiErrorCode }> {
+export async function reserve(ctx: WorkspaceContext, settings: AiSettings, provider: AiProvider, today: string): Promise<{ ok: true; release: () => Promise<unknown> } | { ok: false; code: AiErrorCode }> {
   const limits = platformLimits();
-  if ((await spentThisMonthMicros()) >= limits.monthlyUsd * 1e6) return { ok: false, code: "platform_limit" };
+  if (provider.free && (await freeUsedToday()) >= provider.free.dailyUnits) return { ok: false, code: "free_limit" };
+  if (!provider.free && (await spentThisMonthMicros()) >= limits.monthlyUsd * 1e6) return { ok: false, code: "platform_limit" };
   const k = keysFor(ctx.shop.id, ctx.userId, today);
   if (!(await take(k.user, settings.dailyPerPerson, 3))) return { ok: false, code: "user_limit" };
   if (!(await take(k.shop, settings.monthlyPerShop, 40))) {
@@ -59,11 +71,11 @@ export async function reserve(ctx: WorkspaceContext, settings: AiSettings, today
 }
 
 /** Failures that are nobody's fault here: the question is not counted. */
-export const NOT_COUNTED: readonly string[] = ["not_configured", "invalid_key", "unavailable", "rate_limited", "quota", "timeout", "bad_response", "failed"] satisfies AiErrorCode[];
+export const NOT_COUNTED: readonly string[] = ["not_configured", "invalid_key", "unavailable", "rate_limited", "quota", "free_limit", "timeout", "bad_response", "failed"] satisfies AiErrorCode[];
 
 export const startUsage = (ctx: WorkspaceContext, provider: AiProvider, today: string) => AiUsage.create({ shopId: ctx.shop.id, userId: ctx.userId, role: ctx.role, date: today, provider: provider.id, model: provider.model, outcome: "running" });
 export const endUsage = (id: Types.ObjectId, outcome: string, u: EngineResult["usage"] | null, ms: number) =>
-  AiUsage.updateOne({ _id: id }, { outcome, ms, ...(u ? { inputTokens: u.input, cachedTokens: u.cached, outputTokens: u.output, requests: u.requests, lookups: u.lookups, costMicros: u.costMicros } : {}) });
+  AiUsage.updateOne({ _id: id }, { outcome, ms, ...(u ? { inputTokens: u.input, cachedTokens: u.cached, outputTokens: u.output, requests: u.requests, lookups: u.lookups, costMicros: u.costMicros, units: u.units } : {}) });
 
 export async function questionsLeft(ctx: WorkspaceContext, settings: AiSettings, today: string) {
   const k = keysFor(ctx.shop.id, ctx.userId, today);
@@ -112,11 +124,12 @@ export async function shopUsage(ctx: WorkspaceContext, today: string) {
 export async function platformUsage() {
   const provider = aiProvider();
   const since = monthStart();
-  const [total, shops, errors, last] = await Promise.all([
+  const [total, shops, errors, last, freeUsed] = await Promise.all([
     AiUsage.aggregate([{ $match: { createdAt: { $gte: since }, outcome: { $ne: "running" } } }, { $group: { _id: null, ...SUMS } }]),
     AiUsage.distinct("shopId", { createdAt: { $gte: since } }),
     AiUsage.aggregate<{ _id: string; n: number }>([{ $match: { createdAt: { $gte: new Date(Date.now() - DAY) }, outcome: { $nin: ["running", "answered", "stopped"] } } }, { $group: { _id: "$outcome", n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
     AiUsage.findOne({ outcome: "answered" }).sort({ createdAt: -1 }).select("createdAt").lean(),
+    provider?.free ? freeUsedToday() : 0,
   ]);
-  return { configured: Boolean(provider), company: provider?.company ?? "", model: provider?.model ?? "", total: summed(total[0]), shops: shops.length, errors: errors.map((e) => ({ code: e._id, n: e.n })), lastAnswer: last?.createdAt.toISOString() ?? null, limits: platformLimits() };
+  return { configured: Boolean(provider), company: provider?.company ?? "", model: provider?.model ?? "", total: summed(total[0]), shops: shops.length, errors: errors.map((e) => ({ code: e._id, n: e.n })), lastAnswer: last?.createdAt.toISOString() ?? null, limits: platformLimits(), free: provider?.free ? { used: freeUsed, daily: provider.free.dailyUnits } : null };
 }

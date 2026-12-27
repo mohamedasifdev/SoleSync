@@ -23,10 +23,10 @@ export async function AssistantHealth() {
           </span>
         </p>
         <p className="mt-1 text-sm text-muted">
-          This month, all shops together. The assistant stops at an estimated ${u.limits.monthlyUsd} a month or {u.limits.perDay.toLocaleString("en-IN")} questions a day.
+          {u.free ? `Free plan: ${Math.round(u.free.used).toLocaleString("en-IN")} of ${u.free.daily.toLocaleString("en-IN")} neurons used today, all shops together. The assistant stops there until 5:30 am India time. Nothing is charged as long as the Cloudflare account stays on its free plan.` : `The assistant stops at an estimated $${u.limits.monthlyUsd} a month or ${u.limits.perDay.toLocaleString("en-IN")} questions a day, all shops together.`} The figures below are for this month.
         </p>
       </div>
-      <UsageFigures u={u.total} more={[{ key: "shops", label: "Shops using it", type: "int", value: u.shops, help: "" }]} />
+      <UsageFigures u={u.total} free={Boolean(u.free)} more={[{ key: "shops", label: "Shops using it", type: "int", value: u.shops, help: "" }]} />
     </section>
   );
 }

@@ -32,7 +32,7 @@ export type EngineResult = {
   calls: { tool: string; input: Record<string, unknown> }[];
   unmatched: string[];
   outcome: "answered" | "stopped" | AiError["code"];
-  usage: Usage & { requests: number; lookups: number; costMicros: number | null; model: string };
+  usage: Usage & { requests: number; lookups: number; costMicros: number | null; /** Of a free allowance. */ units: number; model: string };
 };
 
 export type EngineInput = {
@@ -57,7 +57,7 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
   const turns = [...o.turns];
   const sources = [...o.known];
   const seen = new Set<string>();
-  const result: EngineResult = { text: "", calls: [], unmatched: [], outcome: "answered", usage: { input: 0, cached: 0, output: 0, requests: 0, lookups: 0, costMicros: 0, model: o.provider.model } };
+  const result: EngineResult = { text: "", calls: [], unmatched: [], outcome: "answered", usage: { input: 0, cached: 0, output: 0, requests: 0, lookups: 0, costMicros: 0, units: 0, model: o.provider.model } };
   const say = (delta: string) => {
     const room = MAX_ANSWER - result.text.length;
     if (room <= 0) return;
@@ -83,7 +83,7 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
         },
         () => void result.usage.requests++,
       );
-      addUsage(result.usage, end);
+      addUsage(result.usage, end, o.provider);
       if (end.stop === "refused") throw new AiError("refused");
       if (end.stop === "length" && !result.text) throw new AiError("bad_response", "no answer within the token limit");
       if (end.stop !== "tools" || !end.calls.length || !mayCallTools) break;
@@ -124,8 +124,9 @@ async function once(provider: AiProvider, request: Parameters<AiProvider["stream
   }
 }
 
-function addUsage(sum: EngineResult["usage"], end: Extract<ModelEvent, { type: "end" }>) {
-  const cost = costMicros(end.model, end.usage) ?? costMicros(sum.model, end.usage);
+function addUsage(sum: EngineResult["usage"], end: Extract<ModelEvent, { type: "end" }>, provider: AiProvider) {
+  sum.units += provider.free?.unitsOf(end.usage) ?? 0;
+  const cost = provider.free ? 0 : costMicros(end.model, end.usage) ?? costMicros(sum.model, end.usage);
   sum.input += end.usage.input;
   sum.cached += end.usage.cached;
   sum.output += end.usage.output;

@@ -1,4 +1,5 @@
 import "server-only";
+import type { AiErrorCode } from "../types";
 import { AiError, type AiProvider, type ModelEvent, type ModelRequest, type ToolCall } from "./types";
 
 /**
@@ -16,7 +17,20 @@ const wait = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", () => (clearTimeout(t), done()), { once: true });
   });
 
-export function compatibleProvider(o: { apiKey: string; model: string; baseUrl: string; company: string; effort?: string; timeoutMs: number }): AiProvider {
+type Options = {
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  company: string;
+  timeoutMs: number;
+  maxTokens?: number;
+  /** Fields only this service knows. */
+  extra?: Record<string, unknown>;
+  /** The service's own error numbers. "again": worth another try; null: judge by the HTTP status. */
+  classify?: (status: number, body: string) => AiErrorCode | "again" | null;
+};
+
+export function compatibleProvider(o: Options): AiProvider {
   const url = `${o.baseUrl.replace(/\/+$/, "")}/chat/completions`;
   return {
     id: "compatible",
@@ -25,7 +39,8 @@ export function compatibleProvider(o: { apiKey: string; model: string; baseUrl: 
     async *stream(request: ModelRequest): AsyncGenerator<ModelEvent> {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(o.timeoutMs)]);
       try {
-        const response = await send(url, o.apiKey, body(o, request), signal);
+        const content = body(o, request);
+        const response = await send(url, o, content, signal);
         let text = "";
         let model = o.model;
         let finish = "";
@@ -50,6 +65,8 @@ export function compatibleProvider(o: { apiKey: string; model: string; baseUrl: 
         }
         if (!finish) throw new AiError("bad_response", "stream ended early");
         const wanted: ToolCall[] = calls.filter(Boolean).map((c, i) => ({ id: c.id || `call_${i}`, name: c.name, input: parse(c.args) }));
+        // Limits are counted from this, so a service that leaves it out is counted by length, rather too much than too little.
+        if (!usage.input) Object.assign(usage, { input: Math.ceil(content.length / 3), output: Math.ceil((text.length + calls.reduce((n, c) => n + (c?.args.length ?? 0), 0)) / 2) });
         const stop = finish === "length" ? "length" : finish === "content_filter" ? "refused" : wanted.length ? "tools" : "answer";
         yield { type: "end", text, calls: wanted, stop, usage, model };
       } catch (error) {
@@ -62,13 +79,13 @@ export function compatibleProvider(o: { apiKey: string; model: string; baseUrl: 
   };
 }
 
-function body(o: { model: string; effort?: string }, r: ModelRequest) {
+function body(o: Options, r: ModelRequest) {
   return JSON.stringify({
     model: o.model,
     stream: true,
     stream_options: { include_usage: true },
-    max_tokens: r.maxTokens,
-    ...(o.effort ? { reasoning_effort: o.effort } : {}),
+    max_tokens: Math.min(r.maxTokens, o.maxTokens ?? r.maxTokens),
+    ...o.extra,
     messages: [
       { role: "system", content: r.system },
       ...r.turns.flatMap((t): unknown[] =>
@@ -91,12 +108,14 @@ const parse = (args: string): unknown => {
   }
 };
 
-async function send(url: string, key: string, content: string, signal: AbortSignal) {
+async function send(url: string, o: Options, content: string, signal: AbortSignal) {
   for (let attempt = 0; ; attempt++) {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: content, signal, redirect: "error" });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${o.apiKey}` }, body: content, signal, redirect: "error" });
     if (r.ok && r.body) return r;
-    await r.body?.cancel();
-    if ((r.status === 429 || r.status >= 500) && attempt < 2) {
+    const said = (await r.text().catch(() => "")).slice(0, 2000);
+    const known = o.classify?.(r.status, said) ?? null;
+    if (known && known !== "again") throw new AiError(known, `status ${r.status}`);
+    if ((known === "again" || r.status === 429 || r.status >= 500) && attempt < 2) {
       const asked = Number(r.headers.get("retry-after"));
       await wait(Math.min(asked > 0 ? asked * 1000 : 500 * 2 ** attempt, 10_000), signal);
       signal.throwIfAborted();

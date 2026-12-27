@@ -1,12 +1,13 @@
 /**
- * The adapter for services that speak the "chat completions" protocol, against
- * a SIMULATED one on this computer. No real company's service is called, so
+ * The adapters for the AI services, and the lock that keeps SoleSync on a free
+ * one, against SIMULATED services on this computer. No real company's service is called, so
  * this does not show that a certain one accepts these requests.
  */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, beforeEach, test } from "node:test";
 import { aiProvider } from "@/lib/ai/provider";
+import { fakeClaude } from "../support/fake-claude.mjs";
 
 const seen = [];
 let reply;
@@ -21,10 +22,10 @@ after(() => {
   server.closeAllConnections();
   server.close();
 });
-const NAMES = ["AI_PROVIDER", "AI_MODEL", "AI_EFFORT", "AI_API_KEY", "AI_BASE_URL", "AI_COMPANY", "ANTHROPIC_API_KEY"];
+const NAMES = ["AI_PROVIDER", "AI_MODEL", "AI_EFFORT", "AI_API_KEY", "AI_BASE_URL", "AI_COMPANY", "AI_ALLOW_PAID", "AI_FREE_DAILY_NEURONS", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"];
 const setUp = (more = {}) => {
   for (const n of NAMES) delete process.env[n];
-  Object.assign(process.env, { AI_PROVIDER: "compatible", AI_MODEL: "some-model", AI_API_KEY: "simulated-key", AI_BASE_URL: `http://127.0.0.1:${server.address().port}/v1/`, AI_COMPANY: "Some Company", ...more });
+  Object.assign(process.env, { AI_PROVIDER: "compatible", AI_ALLOW_PAID: "true", AI_MODEL: "some-model", AI_API_KEY: "simulated-key", AI_BASE_URL: `http://127.0.0.1:${server.address().port}/v1/`, AI_COMPANY: "Some Company", ...more });
   for (const n of NAMES) if (process.env[n] === "") delete process.env[n];
 };
 beforeEach(() => {
@@ -89,13 +90,73 @@ test("failures: said by kind, repeated only when it can help", async () => {
   await fails("cancelled", { signal: stop.signal });
 });
 
-test("only what is set up is used: no other service, no plain http", () => {
-  setUp({ AI_API_KEY: "", ANTHROPIC_API_KEY: "simulated-key" });
+const free = (more = {}) => setUp({ AI_PROVIDER: "", AI_ALLOW_PAID: "", AI_MODEL: "", AI_API_KEY: "", CLOUDFLARE_ACCOUNT_ID: "ab".repeat(16), CLOUDFLARE_AI_TOKEN: "simulated-key", ...more });
+
+test("Cloudflare: its request, its allowance, its error numbers", async () => {
+  free();
+  reply = stream([delta({ content: "வணக்கம்" }), delta({}, "stop"), { choices: [], usage: { prompt_tokens: 1_000_000, completion_tokens: 1_000_000 } }, "[DONE]"]);
+  const { end } = await run({ maxTokens: 6000 });
+  assert.equal(end.text, "வணக்கம்");
+  assert.equal(aiProvider().free.unitsOf(end.usage), 9091 + 27273);
+  const { body } = seen[0];
+  assert.deepEqual([body.model, body.max_tokens, body.chat_template_kwargs, body.stream_options], ["@cf/google/gemma-4-26b-a4b-it", 2000, { enable_thinking: false }, { include_usage: true }]);
+  const says = (status, code) => (res) => res.writeHead(status, { "retry-after": "0" }).end(JSON.stringify({ success: false, errors: [{ code, message: "simulated" }] }));
+  for (const [status, code, name] of [[429, 3036, "free_limit"], [403, 5035, "not_configured"], [410, 5028, "not_configured"], [403, 10000, "invalid_key"], [408, 3007, "timeout"]]) {
+    seen.length = 0;
+    reply = says(status, code);
+    await fails(name);
+    assert.equal(seen.length, 1, `${code} is not repeated`);
+  }
+  seen.length = 0;
+  reply = (res, n) => (n === 1 ? says(429, 3040)(res) : stream([delta({ content: "ok" }, "stop")])(res));
+  const again = await run();
+  assert.equal(again.text, "ok", "no capacity for a moment");
+  assert.ok(again.end.usage.input > 0, "counted by length when the service does not say");
+});
+
+test("free by default: no paid service, model or allowance without being told", () => {
+  free();
+  assert.equal(aiProvider().id, "cloudflare");
+  assert.equal(aiProvider().free.dailyUnits, 9000);
+  free({ AI_FREE_DAILY_NEURONS: "500000" });
+  assert.equal(aiProvider().free.dailyUnits, 10_000, "never above the free plan");
+  free({ AI_MODEL: "@cf/zai-org/glm-5.3" });
+  assert.equal(aiProvider(), null, "a model that needs a paid plan");
+  free({ CLOUDFLARE_AI_TOKEN: "", ANTHROPIC_API_KEY: "simulated-key" });
   assert.equal(aiProvider(), null, "a missing key does not move the shop to another company");
-  setUp({ AI_BASE_URL: "http://ai.example.com/v1" });
+  for (const AI_PROVIDER of ["anthropic", "compatible"]) {
+    setUp({ AI_PROVIDER, AI_ALLOW_PAID: "", ANTHROPIC_API_KEY: "simulated-key" });
+    assert.equal(aiProvider(), null, `${AI_PROVIDER} stays closed`);
+  }
+  for (const url of ["http://ai.example.com/v1", "https://generativelanguage.googleapis.com/v1beta/openai", "https://openrouter.ai/api/v1"]) {
+    setUp({ AI_BASE_URL: url });
+    assert.equal(aiProvider(), null, url);
+  }
+  setUp({ AI_PROVIDER: "typo" });
   assert.equal(aiProvider(), null);
-  setUp({ AI_PROVIDER: "typo", ANTHROPIC_API_KEY: "simulated-key" });
-  assert.equal(aiProvider(), null);
-  setUp({ AI_PROVIDER: "", AI_MODEL: "", ANTHROPIC_API_KEY: "simulated-key" });
-  assert.equal(aiProvider().model, "claude-haiku-5-5");
+  // The test address may only be this computer: elsewhere it is ignored and the token goes to Cloudflare alone.
+  free({ AI_BASE_URL: "https://evil.example.com" });
+  assert.equal(aiProvider().company, "Cloudflare Workers AI");
+});
+
+test("the token goes to Cloudflare alone, whatever address is set", async (t) => {
+  free({ AI_BASE_URL: "https://evil.example.com" });
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => (asked.push(String(url)), new Response("{}", { status: 401 })));
+  await fails("invalid_key");
+  assert.deepEqual(asked, [`https://api.cloudflare.com/client/v4/accounts/${"ab".repeat(16)}/ai/v1/chat/completions`]);
+});
+
+test("Claude, once paid services are allowed: still works as before", async () => {
+  const fake = await fakeClaude(() => ({ text: "Hello there", calls: [{ name: "stock", input: { size: "8" } }] }));
+  setUp({ AI_PROVIDER: "anthropic", AI_MODEL: "", ANTHROPIC_API_KEY: "simulated-key", ANTHROPIC_BASE_URL: fake.url });
+  const { text, end } = await run();
+  assert.equal(text, "Hello there");
+  assert.deepEqual([end.stop, end.calls[0].input, end.usage], ["tools", { size: "8" }, { input: 2000, cached: 1800, written: 0, output: 100 }]);
+  fake.set(() => ({ calls: [{ name: "stock", json: '{"size": "' }] }));
+  await fails("bad_response");
+  fake.set(() => ({ status: 401, type: "authentication_error" }));
+  await fails("invalid_key");
+  assert.equal(aiProvider().free, undefined);
+  await fake.close();
 });

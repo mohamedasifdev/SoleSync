@@ -34,11 +34,13 @@ It can only name a lookup from the list, with arguments that pass that lookup's 
 | Sent to the AI service | Never sent |
 | --- | --- |
 | The question and the last few turns | Passwords, tokens, keys, environment variables, database ids |
-| Results of the lookups made for it: totals, product names, prices, stock, supplier names | Customers' names (shown as #1, #2), mobile numbers, email addresses |
+| Results of the lookups made for it: totals, product names, prices, stock | Names of customers, staff and suppliers in records (shown as #1, #2), mobile numbers, email addresses |
 | Role, branch names, today's date | Anything the person's own role may not open |
 
-Mobile numbers and email addresses typed into a question are masked before it is saved or sent. A
-**name** typed into a question is not recognised and does go along.
+Typed into a question, these are masked before it is saved or sent: mobile numbers, email addresses,
+UPI IDs, GSTIN, PAN, IFSC, Aadhaar and card numbers written in groups. A customer's name is replaced
+before sending when it is written as in the shop's customer list. **Not recognised:** a nickname, another
+spelling, a person who is not in the list, and supplier names, which a lookup may need.
 
 ## Figures
 
@@ -63,19 +65,37 @@ removing someone also stops an answer that is being written.
 
 ## Limits
 
-Per shop, set by the owner: questions per person and day (50) and per shop and month (1,000), and how long
-conversations are kept (90 days; MongoDB deletes them). For all shops, in the environment:
-`AI_DAILY_LIMIT` and `AI_MONTHLY_BUDGET_USD`. Costs are estimates from published prices, checked before a
-question starts, so also set a spend limit in the AI company's own console.
+Per shop, set by the owner: questions per person and day (20) and per shop and month (1,000), and how long
+conversations are kept (90 days; MongoDB deletes them). For all shops
+together: the free allowance below, and `AI_DAILY_LIMIT` questions a day.
+
+## The AI service and its free plan
+
+Cloudflare Workers AI with Google's open model Gemma 4 26B (Apache 2.0), checked in December 2026:
+
+- **Free, not a trial:** 10,000 neurons a day, starting again at 00:00 UTC (5:30 am in India). On the
+  Workers Free plan further requests fail; nothing is charged. ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/))
+- **Privacy:** no training on inputs or outputs, and no keeping of them after the answer, except where law
+  or abuse checks require it. ([data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/))
+- **Shared:** the allowance belongs to the Cloudflare account, so all shops of an installation share it.
+
+SoleSync counts neurons from the tokens of each answer and stops at 9,000 (`AI_FREE_DAILY_NEURONS`). An
+answer that is stopped halfway is not counted fully; Cloudflare's own limit is the final one. SoleSync cannot see
+which plan the account is on, so **keep the account on Workers Free**.
+
+Without the AI service, "Check what needs attention", reports and everything else keep working.
 
 ## Changing the AI service
 
-`provider/types.ts` is all the rest of the code knows. `anthropic.ts` uses the official SDK;
+`provider/types.ts` is all the rest of the code knows. `cloudflare.ts` is the free default and accepts
+only models that work on the free plan. Anthropic and other services can cost money: they stay closed until
+`AI_ALLOW_PAID=true`, even when their key is set. Google's Gemini address and OpenRouter are refused,
+because their free plans may use what is sent for training. `anthropic.ts` uses the official SDK;
 `compatible.ts` speaks the "chat completions" protocol of several other companies. The choice is made
 only by environment variables. When the service fails the person is told; nothing moves to another
 company or a dearer model by itself.
 
-`npm run ai:check` asks the configured service twelve questions in English, Thunglish and Tamil about an
+`npm run ai:check` asks the configured service fifteen questions in English, Thunglish and Tamil about an
 invented shop and compares the answers with figures worked out by hand. Run it before going live and
 after changing the model.
 

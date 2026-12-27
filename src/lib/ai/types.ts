@@ -53,6 +53,7 @@ export const AI_ERRORS = {
   unavailable: "The AI service is not answering right now. Try again in a minute.",
   rate_limited: "The AI service is busy. Wait a moment and try again.",
   quota: "The AI service has reached its spending limit or has no credit left. The person who runs SoleSync has to check it.",
+  free_limit: "Today's free AI allowance is used up. It starts again at 5:30 am India time. Reports and \"Check what needs attention\" still work.",
   timeout: "The answer took too long, so it was stopped. Try again, or ask for a shorter period.",
   bad_response: "The AI service sent an answer that could not be used. Try again.",
   refused: "The AI service declined to answer this. Try asking in another way.",

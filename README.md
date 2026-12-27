@@ -31,7 +31,7 @@ npm start
 npm run lint
 npm test                                  # unit and integration tests, in throwaway databases
 npm run test:browser                      # offline billing and the assistant in a real Chrome; run npm run build first
-npm run ai:check                          # ask the real AI service about an invented shop (needs a key, costs a little)
+npm run ai:check                          # ask the real AI service about an invented shop (needs a key, free)
 npm run barcodes:backfill -- --dry-run    # shop barcodes for older products: show what would change
 npm run email:check                       # test SMTP login (reads .env.local)
 npm run email:check -- you@example.com    # ...and send one test email
@@ -426,7 +426,7 @@ Pages: `/w/[slug]/offline` (this device, bills to review, counters and settings)
 
 Pages: `/w/[slug]/assistant`, a panel on every workspace page, and `/w/[slug]/assistant/settings` for the owner. Code: `src/lib/ai` (server), `src/components/assistant`. How it works, what it sends out and its limits: [docs/assistant.md](docs/assistant.md).
 
-**To start.** Set `ANTHROPIC_API_KEY` on the server (see `.env.example`), run `npm run ai:check`, then the owner turns the assistant on in its settings. It is off for every shop until then, because questions and the figures they need go to an outside company. Without a key, "Check what needs attention" and everything else still work.
+**To start.** Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` on the server (free, no payment method; steps in `.env.example`), run `npm run ai:check`, then the owner turns the assistant on in its settings. It is off for every shop until then, because questions and the figures they need go to an outside company. Without a key, "Check what needs attention" and everything else still work.
 
 **Read only.** It looks things up through 30 fixed lookups that use the report and stock services with the person's own permissions. It cannot change any record.
 

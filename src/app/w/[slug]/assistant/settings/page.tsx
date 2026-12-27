@@ -43,7 +43,7 @@ async function Settings({ params }: PageProps<"/w/[slug]/assistant/settings">) {
               <p className="mt-2 flex items-start gap-2 text-ink-soft">
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-forest-700" aria-hidden="true" />
                 <span>
-                  {provider.company}, model {provider.model}. A key is set on the server; it is never shown here.
+                  {provider.company}, model {provider.model}. A key is set on the server; it is never shown here.{provider.free && " Free plan: all shops of this installation share a daily allowance, which starts again at 5:30 am India time."}
                 </span>
               </p>
             ) : (
@@ -58,7 +58,7 @@ async function Settings({ params }: PageProps<"/w/[slug]/assistant/settings">) {
           <h2 id="usage" className="text-lg font-bold text-ink">
             Used since {formatDate(`${today.slice(0, 7)}-01`)}
           </h2>
-          <UsageFigures u={usage.total} />
+          <UsageFigures u={usage.total} free={Boolean(provider?.free)} />
           {usage.total.questions > 0 && (
             <>
               <ReportChart chart={{ id: "days", kind: "columns", type: "int", title: "Questions by day", labels: usage.days.map((d) => formatDate(d.date)), ticks: usage.days.map((d) => String(Number(d.date.slice(8)))), series: [{ name: "Questions", values: usage.days.map((d) => d.questions) }] }} />

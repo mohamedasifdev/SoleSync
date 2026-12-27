@@ -8,12 +8,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { at, billing, ctx, MAIN, ok, R, s, saleRules, SECOND, A, B } from "../support/april.mjs";
-import { fakeClaude, questionIn, resultsIn } from "../support/fake-claude.mjs";
+import { fakeClaude, freeEnv, questionIn, resultsIn } from "../support/fake-claude.mjs";
 import { key } from "../support/shop.mjs";
 
 const fake = await fakeClaude(() => ({ text: "Hello." }));
-Object.assign(process.env, { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_API_KEY: "simulated-key", AI_MONTHLY_BUDGET_USD: "5" });
-for (const k of ["AI_PROVIDER", "AI_MODEL", "AI_DAILY_LIMIT", "AI_PRICE_INPUT", "AI_PRICE_OUTPUT", "AI_EFFORT"]) delete process.env[k];
+Object.assign(process.env, freeEnv(fake));
+for (const k of ["AI_FREE_DAILY_NEURONS", "AI_MONTHLY_BUDGET_USD", "AI_DAILY_LIMIT", "AI_PRICE_INPUT", "AI_PRICE_OUTPUT"]) delete process.env[k];
 const { runTool, toolSpecs, TOOLS, shorten } = await import("@/lib/ai/tools");
 const { ask, figuresAgain, openAssistant } = await import("@/lib/ai/service");
 const { saveAiSettings } = await import("@/lib/ai/save-settings");
@@ -61,7 +61,8 @@ test("sales, profit, expenses and supplier figures equal the hand-worked ones", 
   const e = await look("expense_summary", APRIL);
   assert.deepEqual(e.data.table.rows.map((r) => [r[0], r[2]]).filter((r) => r[1] !== "₹0"), [["Shop rent", "₹500"], ["Employee salary", "₹300"]]);
   const d = await look("supplier_dues", { supplier: "kovai" });
-  assert.equal(d.data.table.rows[0][0], "Kovai Leather");
+  assert.equal(d.data.table.rows[0][0], "#1", "the name is on the card only");
+  assert.equal(d.block.table.rows[0].cells.name, "#1 Kovai Leather");
   assert.equal(d.block.table.rows[0].cells.balance, R(1166));
 });
 
@@ -160,9 +161,9 @@ test("a question is answered from a lookup, with a card, and kept", async () => 
   const c = await store.readConversation(ctx, r.id);
   assert.equal(c.title, "How were sales in April?");
   assert.deepEqual(c.messages.map((m) => [m.role, m.figures]), [["user", false], ["assistant", true]]);
-  const u = await s.AiUsage.findOne({ outcome: "answered" }).sort({ createdAt: -1 }).lean();
-  // Two requests of 2,000 tokens in (1,800 of them reused) and 100 out, at $0.10, $0.01 and $0.50 a million.
-  assert.deepEqual([u.requests, u.lookups, u.inputTokens, u.cachedTokens, u.outputTokens, u.costMicros], [2, 1, 4000, 3600, 200, 176]);
+  const u = await s.AiUsage.findOne({ outcome: "answered" }).sort({ createdAt: -1, _id: -1 }).lean();
+  // Two requests of 2,000 tokens in and 100 out, at 9,091 and 27,273 neurons a million, each rounded up. Nothing is charged.
+  assert.deepEqual([u.requests, u.lookups, u.inputTokens, u.cachedTokens, u.outputTokens, u.costMicros, u.units], [2, 1, 4000, 0, 200, 0, 42]);
   // Reopened later, the card is read again from the records.
   const again = await figuresAgain(ctx, c.messages[1].id);
   assert.equal(again.blocks[0].metrics.find((m) => m.key === "net").value, R(4256));
@@ -213,7 +214,7 @@ test("lookups are limited, and the last request may not ask for more", async () 
   const r = await talk({ question: "Dig deep" });
   assert.equal(r.text, "That is all I could read.");
   assert.ok(fake.state.requests.length <= 6);
-  const u = await s.AiUsage.findOne().sort({ createdAt: -1 }).lean();
+  const u = await s.AiUsage.findOne().sort({ createdAt: -1, _id: -1 }).lean();
   assert.equal(u.lookups, 10);
 });
 
@@ -267,6 +268,10 @@ test("answering again replaces the old answer", async () => {
   assert.equal(two.text, "Second.");
 });
 
+test("conversations and usage records are set to delete themselves", () => {
+  for (const m of ["AiConversation", "AiMessage", "AiUsage"]) assert.ok(s[m].schema.indexes().some(([, o]) => "expireAfterSeconds" in o), m);
+});
+
 test("history: rename, search, pages, delete, retention", async () => {
   fake.set(() => ({ text: "Fine." }));
   const { id } = await talk({ question: "Where is the zebra sandal?" });
@@ -286,7 +291,7 @@ test("history: rename, search, pages, delete, retention", async () => {
   assert.equal(await s.AiMessage.countDocuments({ conversationId: id }), 0);
 });
 
-test("limits: a person's day, the shop's month, and the budget of the installation", async () => {
+test("limits: a person's day, the shop's month, and the free daily allowance", async () => {
   fake.set(() => ({ text: "Ok." }));
   const today = "2026-05-02";
   const used = settings.dailyPerPerson - (await usage.questionsLeft(ctx, settings, today));
@@ -297,17 +302,17 @@ test("limits: a person's day, the shop's month, and the budget of the installati
   await saveAiSettings(ctx, { ...settings, monthlyPerShop: 1 });
   assert.equal((await talk({ question: "More?" })).error.code, "shop_limit");
   await saveAiSettings(ctx, settings);
-  process.env.AI_MONTHLY_BUDGET_USD = "0.000001";
+  process.env.AI_FREE_DAILY_NEURONS = "10";
   const calls = fake.state.requests.length;
-  assert.equal((await talk({ question: "More?" })).error.code, "platform_limit");
+  assert.equal((await talk({ question: "More?" })).error.code, "free_limit");
   assert.equal(fake.state.requests.length, calls, "nothing was sent");
-  process.env.AI_MONTHLY_BUDGET_USD = "5";
+  delete process.env.AI_FREE_DAILY_NEURONS;
 });
 
 test("a failure of the service is told plainly, saved as failed, and not counted", async () => {
   const today = "2026-05-02";
   const left = await usage.questionsLeft(ctx, settings, today);
-  const cases = [[{ status: 401, type: "authentication_error" }, "invalid_key"], [{ status: 400, type: "invalid_request_error" }, "bad_response"], [{ status: 402, type: "billing_error" }, "quota"], [{ status: 404, type: "not_found_error" }, "not_configured"], [{ text: "", stop: "refusal" }, "refused"], [{ text: "Half an ans", cut: true }, null]];
+  const cases = [[{ status: 401, type: "authentication_error" }, "invalid_key"], [{ status: 400, type: "invalid_request_error" }, "bad_response"], [{ status: 402 }, "quota"], [{ status: 429, code: 3036 }, "free_limit"], [{ status: 403, code: 5035 }, "not_configured"], [{ status: 404, type: "not_found_error" }, "not_configured"], [{ text: "", stop: "refusal" }, "refused"], [{ text: "Half an ans", cut: true }, null]];
   for (const [a, code] of cases) {
     fake.set(() => a);
     const r = await talk({ question: `Case ${code}` });
@@ -326,6 +331,9 @@ test("a busy service is asked again, twice at most", async () => {
   fake.set(() => ({ status: 429, type: "rate_limit_error", headers: { "retry-after-ms": "5" } }));
   assert.equal((await talk({ question: "Limited" })).error.code, "rate_limited");
   assert.equal(fake.state.requests.length, 3);
+  fake.set(() => ({ status: 429, code: 3036 }));
+  assert.equal((await talk({ question: "Used up" })).error.code, "free_limit");
+  assert.equal(fake.state.requests.length, 1, "a used-up allowance is not asked again");
 });
 
 test("tool arguments that are not JSON run nothing", async () => {
@@ -351,7 +359,7 @@ test("suggestions and specs fit the role; every tool has words and a schema", as
     assert.doesNotMatch(o.suggestions.map((x) => x.text).join(" "), /profit|supplier|expenses/i);
     assert.doesNotMatch(toolSpecs(who).map((t) => t.name).join(" "), /profit|supplier_dues|gst|expense/);
   }
-  assert.ok(toolSpecs(ctx).every((t) => t.description.length > 20 && t.schema.type === "object" && t.schema.additionalProperties === false));
+  assert.ok(toolSpecs(ctx).every((t) => t.description.length > 20 && t.schema.type === "object"));
   assert.equal(new Set(TOOLS.map((t) => t.name)).size, TOOLS.length);
   // No argument of any tool can name a shop, a person or a record id.
   assert.doesNotMatch(JSON.stringify(TOOLS.map((t) => t.input)), /shopId|userId|branchId/);

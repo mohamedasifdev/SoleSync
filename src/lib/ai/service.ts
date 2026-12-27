@@ -5,7 +5,8 @@ import { can, type WorkspaceContext } from "@/lib/rbac/context";
 import { AiMessage, type AiMessageDoc } from "@/models/Assistant";
 import { accessOf, aiSettings, assistantState, closedFor, joinAccess, stillAllowed, type AssistantState } from "./access";
 import { answer, type EngineResult } from "./engine";
-import { withoutContacts } from "./private";
+import { customerNamesIn } from "./names";
+import { withoutContacts, withoutNames } from "./private";
 import { contextFor } from "./prompt";
 import { aiProvider } from "./provider";
 import type { AiProvider, Turn } from "./provider/types";
@@ -18,8 +19,8 @@ import { endUsage, NOT_COUNTED, questionsLeft, reserve, startUsage } from "./usa
 /** Joins the parts: access, limits, the conversation, the engine and the usage record. */
 
 /** How much of the conversation goes along with a question. */
-const REPLAY_MESSAGES = 10;
-const REPLAY_CHARS = 1500;
+const REPLAY_MESSAGES = 6;
+const REPLAY_CHARS = 800;
 
 export type Opening = { state: AssistantState; company: string; canManage: boolean; /** May see the rule-based findings. */ canCheck: boolean; suggestions: Suggestion[]; history: { rows: ConversationRow[]; next: string | null }; left: number; retentionDays: number };
 export async function openAssistant(ctx: WorkspaceContext): Promise<Opening> {
@@ -59,7 +60,7 @@ export async function ask(input: AskInput, o: AskOptions): Promise<void> {
   let result: EngineResult | null = null;
   let code: AiErrorCode | null = null;
   try {
-    const place = await reserve(ctx, settings, today);
+    const place = await reserve(ctx, settings, provider, today);
     if (!place.ok) {
       await finish(ctx, conversation.id, closing);
       return fail(place.code);
@@ -78,12 +79,14 @@ export async function ask(input: AskInput, o: AskOptions): Promise<void> {
       language: settings.language,
       earlier: before.filter((m) => m.role === "assistant").slice(-2).flatMap((m) => m.calls.map((c) => `${c.tool} ${JSON.stringify(c.input)}`.slice(0, 300))).slice(-6),
     });
+    // Customers' names stay in the person's own history, but do not leave SoleSync.
+    const names = await customerNamesIn(ctx, [begun.begun.question, ...before.map((m) => m.text)].join("\n"));
     const cut = (s: string) => (s.length > REPLAY_CHARS ? `${s.slice(0, REPLAY_CHARS)}…` : s);
     result = await answer({
       provider,
       ctx,
       reauthorize: o.reauthorize,
-      turns: [...pairs(before.map((m) => ({ role: m.role, text: cut(m.text) }))), { role: "user", text: `${context}\n${begun.begun.question}` }],
+      turns: [...pairs(before.map((m) => ({ role: m.role, text: withoutNames(cut(m.text), names) }))), { role: "user", text: `${context}\n${withoutNames(begun.begun.question, names)}` }],
       known: [begun.begun.question, ...before.filter((m) => m.role === "user" || !m.unmatched.length).map((m) => m.text)],
       signal: o.signal,
       emit: o.emit,

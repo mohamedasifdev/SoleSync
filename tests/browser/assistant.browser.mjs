@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import { openApp, until } from "../support/browser.mjs";
-import { fakeClaude, questionIn, resultsIn } from "../support/fake-claude.mjs";
+import { fakeClaude, questionIn, resultsIn, freeEnv } from "../support/fake-claude.mjs";
 import { key } from "../support/shop.mjs";
 
 let app, s, fake, owner;
@@ -39,7 +39,7 @@ const brain = (body) => {
 
 before(async () => {
   fake = await fakeClaude(brain);
-  app = await openApp("browser_assistant", { ANTHROPIC_BASE_URL: fake.url, ANTHROPIC_API_KEY: "simulated-key" });
+  app = await openApp("browser_assistant", freeEnv(fake));
   s = app.s;
   const ctx = await s.as("owner");
   const [billing, rules] = await Promise.all([import("@/lib/sales/billing"), import("@/lib/sales/validation")]);
@@ -203,7 +203,7 @@ test("no internet: said plainly, nothing is sent, and the question waits", async
 test("usage for the owner, and nobody else", async () => {
   await owner.go(`${W}/assistant/settings`);
   await owner.page.getByText("Estimated cost").waitFor();
-  await owner.page.getByText("Anthropic (Claude), model claude-haiku-5-5", { exact: false }).waitFor();
+  await owner.page.getByText("Cloudflare Workers AI, model @cf/google/gemma-4-26b-a4b-it", { exact: false }).waitFor();
   assert.doesNotMatch(await owner.page.content(), /simulated-key/);
   await shot(owner, "desktop-9-settings");
 });
@@ -258,7 +258,8 @@ test("the platform page shows the service, not the shops' questions", async () =
   const d = await app.device("other");
   await d.go("/admin");
   const section = d.page.getByRole("region", { name: "AI assistant" });
-  await section.getByText("Connected to Anthropic (Claude)", { exact: false }).waitFor();
+  await section.getByText("Connected to Cloudflare Workers AI", { exact: false }).waitFor();
+  await section.getByText(/Free plan: [\d,]+ of 9,000 neurons used today/).waitFor();
   assert.doesNotMatch(await section.innerText(), /slippers|test-alpha|Alpha|Test Owner/i);
   await section.scrollIntoViewIfNeeded();
   await shot(d, "desktop-10-platform");

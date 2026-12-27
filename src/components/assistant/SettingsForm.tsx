@@ -39,7 +39,7 @@ export function AssistantSettingsForm({ slug, initial, company }: { slug: string
         <h2 id="ai-rules" className="font-bold text-ink">
           Rules
         </h2>
-        {box(s.enabled, (enabled) => set({ enabled }), "Use the AI assistant in this shop", `Questions, and the figures needed to answer them, are sent to ${company || "the AI service"}. Customers' names, mobile numbers and email addresses are left out.`)}
+        {box(s.enabled, (enabled) => set({ enabled }), "Use the AI assistant in this shop", `Questions, and the figures needed to answer them, are sent to ${company || "the AI service"}. Names of customers and staff in your records, mobile numbers and email addresses are left out.`)}
       </div>
       {s.enabled && (
         <>

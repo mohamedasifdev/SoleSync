@@ -25,7 +25,7 @@ export async function openApp(name, more = {}) {
   const [inner, outer] = [await freePort(), await freePort()];
   const base = `http://localhost:${outer}`;
   const env = { ...process.env, NODE_ENV: "production", AUTH_TRUST_HOST: "true", AUTH_URL: base, APP_URL: base };
-  for (const k of ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AI_API_KEY", "AI_PROVIDER", "AI_MODEL", "AI_BASE_URL", "AI_MONTHLY_BUDGET_USD", "AI_DAILY_LIMIT"]) env[k] = "";
+  for (const k of ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ANTHROPIC_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN", "AI_ALLOW_PAID", "AI_FREE_DAILY_NEURONS", "ANTHROPIC_AUTH_TOKEN", "AI_API_KEY", "AI_PROVIDER", "AI_MODEL", "AI_BASE_URL", "AI_MONTHLY_BUDGET_USD", "AI_DAILY_LIMIT"]) env[k] = "";
   Object.assign(env, more);
   const app = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "-p", String(inner), "-H", "127.0.0.1"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
   const log = [];

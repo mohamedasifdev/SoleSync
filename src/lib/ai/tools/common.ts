@@ -142,6 +142,8 @@ export type ReportPick = {
   /** The first column names people: the model gets "#1", the screen "#1 Kumar". */
   people?: boolean;
   drop?: string[];
+  /** Columns the person sees and the model does not get. */
+  hide?: string[];
   /** The answer has nothing to do with costs, so remarks about missing ones are left out. */
   noCosts?: boolean;
   /** Dated sales figures leave out offline bills that are not recorded yet, and say so. */
@@ -173,7 +175,8 @@ export async function runReport(ctx: WorkspaceContext, key: string, query: RawQu
 
   const first = table?.columns[0]?.key ?? "";
   const shown = table && pick.people ? { ...table, rows: table.rows.map((r, i) => ({ ...r, cells: { ...r.cells, [first]: `#${i + 1} ${r.cells[first] ?? ""}`.trim() } })) } : table;
-  const forModel = table && pick.people ? { ...table, rows: table.rows.map((r, i) => ({ ...r, cells: { ...r.cells, [first]: `#${i + 1}` } })) } : table;
+  const numbered = table && pick.people ? { ...table, rows: table.rows.map((r, i) => ({ ...r, cells: { ...r.cells, [first]: `#${i + 1}` } })) } : table;
+  const forModel = numbered && pick.hide ? { ...numbered, columns: numbered.columns.filter((c) => !pick.hide!.includes(c.key)) } : numbered;
   const drawn: Chart | null = pick.chart === false ? null : ((pick.chart ? report.charts.find((c) => c.id === pick.chart) : report.charts.find((c) => c.kind !== "heatmap" && !(pick.people && c.kind === "bars"))) ?? null);
   // One point is not a chart.
   const chart = drawn && ("labels" in drawn ? drawn.labels.length > 1 : drawn.kind === "heatmap" || drawn.items.length > 1) ? drawn : null;
@@ -190,7 +193,7 @@ export async function runReport(ctx: WorkspaceContext, key: string, query: RawQu
       read_at: head.generated,
       ...(scope.filterLabels.length ? { filters: scope.filterLabels.map(clean) } : {}),
       ...(metrics.length ? { figures: Object.fromEntries(metrics.map((m) => [m.label, figure(m)])) } : {}),
-      ...(forModel ? { table: { ...tableData(forModel), ...(pick.people ? { note: "People are shown as #1, #2. Refer to them by that number; the person sees the names in the card." } : {}) } } : {}),
+      ...(forModel ? { table: { ...tableData(forModel), ...(pick.people ? { note: "Names are withheld and shown as #1, #2. Refer to them by that number; the person sees the names in the card." } : {}) } } : {}),
       ...(warnings.length ? { must_mention: warnings } : {}),
     },
   };
