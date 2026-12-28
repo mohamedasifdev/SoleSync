@@ -7,8 +7,9 @@ import { saveOrderAction } from "@/app/actions/purchasing";
 import { FieldShell, Notice, SelectInput, TextInput, inputClass, secondarySmall } from "@/components/workspace/ui";
 import { cn } from "@/lib/cn";
 import { supplyTypeFor } from "@/lib/purchases/constants";
+import type { PickProduct } from "@/lib/purchases/queries";
 import { SubmitButton, useSubmit } from "./controls";
-import { LineEditor, entryLines, pricedLines, type Entry } from "./LineEditor";
+import { LineEditor, entryLines, newEntry, pricedLines, type Entry } from "./LineEditor";
 import { PricingFields, previewTotals, pricingFrom, type Pricing } from "./PricingFields";
 import { TotalsList } from "./shared";
 
@@ -37,6 +38,7 @@ export function OrderForm({
   today,
   initialSupplier,
   initialBranch,
+  initialEntries,
   draft,
 }: {
   slug: string;
@@ -47,6 +49,8 @@ export function OrderForm({
   today: string;
   initialSupplier?: string;
   initialBranch?: string | null;
+  /** Suggested sizes and pairs, to be checked before saving. */
+  initialEntries?: { product: PickProduct; qty: Record<string, string> }[];
   draft?: OrderDraft;
 }) {
   const router = useRouter();
@@ -59,7 +63,7 @@ export function OrderForm({
     notes: draft?.notes ?? "",
     terms: draft?.terms ?? "",
   });
-  const [entries, setEntries] = useState<Entry[]>(draft?.entries ?? []);
+  const [entries, setEntries] = useState<Entry[]>(draft?.entries ?? initialEntries?.map((e) => ({ ...newEntry(e.product), qty: e.qty })) ?? []);
   const [pricing, setPricing] = useState<Pricing>(() => pricingFrom(draft?.pricing ?? { supplyType: supplyFor(head.supplierId) }));
   const { pending, result, submit } = useSubmit((r) => router.push(`/w/${slug}/purchases/orders/${r.id}`));
   const field = (k: keyof typeof head) => ({ value: head[k], onChange: (e: { target: { value: string } }) => setHead((p) => ({ ...p, [k]: e.target.value })), error: result?.fieldErrors?.[k] });

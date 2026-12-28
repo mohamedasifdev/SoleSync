@@ -81,7 +81,7 @@ export function branchByName(ctx: WorkspaceContext, name: string | undefined) {
 export async function toQuery(ctx: WorkspaceContext, a: Ask): Promise<RawQuery> {
   const q: RawQuery = {};
   if (a.from && a.to && a.from > a.to) throw new ToolProblem("The first day is after the last day.");
-  if ((a.from ?? a.to ?? "") > todayIn(await shopTimeZone(ctx))) throw new ToolProblem("That date is in the future. There are no records for it yet, and SoleSync does not forecast.");
+  if ((a.from ?? a.to ?? "") > todayIn(await shopTimeZone(ctx))) throw new ToolProblem(`That date is in the future, so there are no records for it. ${can(ctx, "intelligence.view") ? "For expected sales use demand_forecast, up to 30 days ahead." : "This person cannot see forecasts; the owner can."}`);
   if (a.from || a.to) Object.assign(q, { from: a.from ?? a.to, to: a.to ?? a.from });
   else q.period = a.period ?? "this_month";
   const branch = branchByName(ctx, a.branch);

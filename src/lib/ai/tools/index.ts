@@ -7,6 +7,7 @@ import type { ToolSpec } from "../provider/types";
 import type { Block } from "../types";
 import { businessTools } from "./business";
 import { ToolProblem, type Tool } from "./common";
+import { intelligenceTools } from "./intelligence";
 import { otherTools } from "./other";
 import { productTools } from "./products";
 
@@ -16,7 +17,7 @@ import { productTools } from "./products";
  * checked again here at the moment of use, whatever the model was offered.
  */
 
-export const TOOLS: readonly Tool[] = [...productTools, ...businessTools, ...otherTools];
+export const TOOLS: readonly Tool[] = [...productTools, ...businessTools, ...intelligenceTools, ...otherTools];
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 export const toolLabel = (name: string) => byName.get(name)?.label ?? "Looking it up";
 

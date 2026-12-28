@@ -7,7 +7,8 @@ import { OrderForm } from "@/components/purchases/OrderForm";
 import { Shell } from "@/components/purchases/Shell";
 import { primarySmall } from "@/components/workspace/styles";
 import { shopToday } from "@/lib/purchases/common";
-import { shopHeader, supplierOptions } from "@/lib/purchases/queries";
+import { parseItems } from "@/lib/intelligence/links";
+import { shopHeader, suggestedEntries, supplierOptions } from "@/lib/purchases/queries";
 import { can, requireWorkspace } from "@/lib/rbac/context";
 import { first } from "@/lib/search-params";
 
@@ -25,9 +26,14 @@ async function NewOrder({ params, searchParams }: PageProps<"/w/[slug]/purchases
   const { slug } = await params;
   const { ctx } = await requireWorkspace(slug, "purchases.order");
   const [suppliers, shop, today] = await Promise.all([supplierOptions(ctx), shopHeader(ctx), shopToday(ctx)]);
-  const supplier = first((await searchParams).supplier);
+  const sp = await searchParams;
+  const supplier = first(sp.supplier);
   const w = `/w/${ctx.shop.slug}`;
   const branches = ctx.branches.filter((b) => b.status === "active").map((b) => ({ id: b.id, name: b.name }));
+  const branchId = branches.find((b) => b.id === first(sp.branch))?.id ?? ctx.currentBranch?.id;
+  // Sizes suggested on the restock page. Only this shop's own, and only filled in: saving stays with the person.
+  const wanted = parseItems(first(sp.items));
+  const suggested = wanted.length && branchId ? await suggestedEntries(ctx, wanted, branchId) : [];
   return (
     <>
       <PageHeader title="New purchase order" back={{ href: `${w}/purchases/orders`, label: "Purchase orders" }} />
@@ -48,8 +54,9 @@ async function NewOrder({ params, searchParams }: PageProps<"/w/[slug]/purchases
           </Empty>
         </div>
       ) : (
-        <FreshAfterSave key={supplier ?? "new"}>
-          <OrderForm slug={ctx.shop.slug} costs={can(ctx, "purchases.costs")} suppliers={suppliers} branches={branches} shopGstin={shop.gstin} today={today} initialSupplier={supplier} initialBranch={ctx.currentBranch?.id} />
+        <FreshAfterSave key={`${supplier ?? "new"}|${first(sp.items) ?? ""}`}>
+          {suggested.length > 0 && <p className="mt-5 rounded-2xl bg-mint-100 px-5 py-3.5 text-sm text-ink">Filled in from the restock suggestions. Check the supplier, pairs and costs before saving; nothing has been ordered yet.</p>}
+          <OrderForm slug={ctx.shop.slug} costs={can(ctx, "purchases.costs")} suppliers={suppliers} branches={branches} shopGstin={shop.gstin} today={today} initialSupplier={supplier} initialBranch={branchId} initialEntries={suggested} />
         </FreshAfterSave>
       )}
     </>

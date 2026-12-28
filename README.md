@@ -30,7 +30,9 @@ npm run build
 npm start
 npm run lint
 npm test                                  # unit and integration tests, in throwaway databases
-npm run test:browser                      # offline billing, the assistant and voice in a real Chrome; run npm run build first
+npm run test:browser                      # offline billing, assistant, voice, forecasts and picture search in a real Chrome; run npm run build first
+npm run intelligence:run                  # calculate forecasts that are a day old (-- --shop=address for one shop)
+npm run vision:model                      # fetch the picture model (94 MB; npm run build does it too)
 npm run ai:check                          # ask the real AI service about an invented shop (needs a key, free)
 npm run barcodes:backfill -- --dry-run    # shop barcodes for older products: show what would change
 npm run email:check                       # test SMTP login (reads .env.local)
@@ -435,3 +437,12 @@ Pages: `/w/[slug]/assistant`, a panel on every workspace page, and `/w/[slug]/as
 ## Voice (Phase 12.2)
 
 The same assistant, spoken to in Tamil, Thunglish or English: **Voice** on the assistant page and in the panel, and **Ask by voice** on the dashboard. The browser listens and speaks, so there is no cost, no key and no new environment variable. The owner turns it on in the assistant settings; it is off until then, because Chrome sends the sound to Google and Edge to Microsoft. It needs HTTPS. On a PC, Edge is the better choice, because Chrome there usually has no Tamil voice. Details, browsers, limits and a list to try on real devices: [docs/voice-assistant.md](docs/voice-assistant.md).
+
+## Retail intelligence and picture search (Phase 12.3)
+
+Demand for 7, 15 and 30 days with a likely range, from the shop down to a size at a branch; what to order and why; slow stock, returns, and
+pairs to move between branches; alerts. Calculated in the app from the shop's own records, tested on its own past, without an outside
+service. Suggestions open the normal order and transfer forms, and a person saves them. Method, test results and limits: [docs/intelligence.md](docs/intelligence.md).
+
+Picture search finds products that look like a photo. The model runs in the browser and the photo stays there. The owner turns it on.
+Model, licence, test results: [docs/visual-search.md](docs/visual-search.md).

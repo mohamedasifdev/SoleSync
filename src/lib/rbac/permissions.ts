@@ -78,6 +78,9 @@ export const PERMISSIONS = {
   "offline.use": "Bill without internet on a prepared counter",
   "offline.review": "Decide offline bills that need review",
   "offline.manage": "Set up offline billing and its counters",
+  "intelligence.view": "See demand forecasts and stock advice for assigned branches",
+  "intelligence.manage": "Refresh forecasts, set buying rules and prepare picture search",
+  "visual.search": "Find products from a picture",
   "ai.use": "Ask the AI assistant, where the owner has opened it for the role",
   "ai.manage": "Set up the AI assistant and see its usage",
 } as const;
@@ -115,16 +118,18 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "customers.totals",
     "offline.use",
     "offline.review",
+    "intelligence.view",
+    "visual.search",
     "ai.use",
   ],
-  staff: ["workspace.view", "branches.view", "reports.own", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage", "ai.use"],
+  staff: ["workspace.view", "branches.view", "reports.own", "inventory.view", "billing.operate", "returns.operate", "sales.view", "receipts.share", "customers.manage", "visual.search", "ai.use"],
 };
 
 /** What the owner may give one member beyond their role, on the Team page. Anything else stored is ignored. */
 export const GRANTABLE: Record<Role, readonly Permission[]> = {
   owner: [],
   manager: ["counts.approve", "barcodes.manage", "labels.templates", "expenses.view", "expenses.manage"],
-  staff: ["labels.print", "counts.manage", "offline.use"],
+  staff: ["labels.print", "counts.manage", "offline.use", "intelligence.view"],
 };
 
 /** The role's permissions plus what this member was given. */

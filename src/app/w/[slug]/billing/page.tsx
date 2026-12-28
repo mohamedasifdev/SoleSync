@@ -36,8 +36,11 @@ async function Billing({ params, searchParams }: PageProps<"/w/[slug]/billing">)
       </div>
     );
   }
-  const heldId = first((await searchParams).held);
-  const [receipt, setup, options, initial, waiting, held] = await Promise.all([receiptDefaults(ctx), counterSetup(ctx), catalogOptions(ctx), counterCatalogue(ctx, { branchId: branch.id }), listHeld(ctx, branch.id), heldId ? loadHeld(ctx, heldId, branch.id) : null]);
+  const sp = await searchParams;
+  const heldId = first(sp.held);
+  // From picture search or another page: a product to begin with. Its size is still chosen here.
+  const find = first(sp.q)?.trim().slice(0, 80);
+  const [receipt, setup, options, initial, waiting, held] = await Promise.all([receiptDefaults(ctx), counterSetup(ctx), catalogOptions(ctx), counterCatalogue(ctx, { branchId: branch.id, q: find }), listHeld(ctx, branch.id), heldId ? loadHeld(ctx, heldId, branch.id) : null]);
   return (
     <>
       <div className="lg:flex lg:items-end lg:justify-between lg:gap-6">
@@ -45,7 +48,7 @@ async function Billing({ params, searchParams }: PageProps<"/w/[slug]/billing">)
         <SubNav label="Billing sections" current="counter" items={billingTabs(ctx.shop.slug, waiting.length, can(ctx, "settings.manage"))} />
       </div>
       <Counter
-        key={`${branch.id}:${heldId ?? ""}`}
+        key={`${branch.id}:${heldId ?? ""}:${find ?? ""}`}
         slug={ctx.shop.slug}
         branch={{ id: branch.id, name: branch.name }}
         // One unfinished bill per person and branch, so a shared computer never shows someone else's.
@@ -56,6 +59,7 @@ async function Billing({ params, searchParams }: PageProps<"/w/[slug]/billing">)
         held={held}
         heldCount={waiting.length}
         receipt={receipt}
+        find={find}
         scope={offlineScope(ctx, branch.id)}
       />
     </>

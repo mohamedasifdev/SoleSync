@@ -7,7 +7,8 @@ import { Container } from "@/components/ui/Container";
 import { cn } from "@/lib/cn";
 import { inventoryAccess } from "@/lib/inventory/access";
 import { shopTimeZone } from "@/lib/dashboard/data";
-import { listTransfers } from "@/lib/inventory/stock";
+import { listTransfers, suggestedLines } from "@/lib/inventory/stock";
+import { parseItems } from "@/lib/intelligence/links";
 import { can, requireWorkspace } from "@/lib/rbac/context";
 import { first } from "@/lib/search-params";
 import { Product } from "@/models/Product";
@@ -32,13 +33,19 @@ async function Transfers({ params, searchParams }: Pick<PageProps<"/w/[slug]/inv
   const canTransfer = can(ctx, "inventory.transfer");
   // Owners make transfers; managers see the ones that involve their branches.
   if (!canTransfer && !can(ctx, "inventory.manage")) forbidden();
-  const productId = first((await searchParams).product);
+  const sp = await searchParams;
+  const productId = first(sp.product);
   const [rows, timeZone, product] = await Promise.all([
     listTransfers(ctx),
     shopTimeZone(ctx),
     productId && /^[a-f0-9]{24}$/i.test(productId) ? Product.findOne({ _id: productId, shopId: ctx.shop.id }).select("articleNumber").lean() : null,
   ]);
   const active = ctx.branches.filter((b) => b.status === "active").map((b) => ({ id: b.id, name: b.name }));
+  // A move suggested by Retail Intelligence. It only fills in the form; the pairs free to move are read again here and when it is saved.
+  const [from, to] = [first(sp.from), first(sp.to)].map((id) => active.find((b) => b.id === id)?.id);
+  const wanted = canTransfer && from && to && from !== to ? parseItems(first(sp.items)) : [];
+  const lines = wanted.length ? await suggestedLines(ctx, from!, wanted) : [];
+  const suggested = lines.length ? { from: from!, to: to!, lines } : null;
   const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone });
 
   return (
@@ -57,7 +64,10 @@ async function Transfers({ params, searchParams }: Pick<PageProps<"/w/[slug]/inv
               <p className="mt-1 text-sm text-muted">Transfers need at least two active branches. Add a branch from the Branches page.</p>
             </section>
           ) : (
-            <TransferForm slug={ctx.shop.slug} branches={active} initialQuery={product?.articleNumber} defaultFrom={ctx.currentBranch?.id ?? null} />
+            <div className="grid min-w-0 content-start gap-3">
+              {suggested && <p className="rounded-2xl bg-mint-100 px-5 py-3.5 text-sm text-ink">Filled in from the branch suggestions. Check the pairs before you confirm; nothing has been moved yet.</p>}
+              <TransferForm key={first(sp.items) ?? ""} slug={ctx.shop.slug} branches={active} initialQuery={product?.articleNumber} defaultFrom={ctx.currentBranch?.id ?? null} suggested={suggested} />
+            </div>
           ))}
 
         <section aria-labelledby="tr-list" className="card min-w-0 self-start overflow-hidden">

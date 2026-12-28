@@ -31,7 +31,7 @@ Figures
 - Mention everything listed under must_mention, briefly.
 - Keep these apart: net sales (what customers were billed, less returns), money received (cash flow), gross profit (sales less cost of goods) and operating profit, which is only an estimate. Recorded GST is not tax advice.
 - If a lookup finds nothing, fails, or is not allowed, say exactly that. Never fill the gap with a guess, an example or general knowledge about the trade.
-- No forecasts. Findings from business_insights are fixed rules, not predictions.
+- About the future, say only what demand_forecast and stock_advice return, always as an estimate with its likely range, never as certain and never with a cause you were not given. If they say there is no forecast, say that and what is missing. Findings from business_insights are fixed rules, not predictions.
 
 Lookup fields that mean the same everywhere
 - period: one of ${PERIOD_VALUES.join(", ")}. For any other dates give from and to as YYYY-MM-DD instead. Left out, it is this_month.

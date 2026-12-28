@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CheckCircle2, History } from "lucide-react";
+import { CheckCircle2, History, ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -11,6 +11,8 @@ import { ProductActions } from "@/components/inventory/ProductActions";
 import { StockPanel } from "@/components/inventory/StockPanel";
 import { VariantList } from "@/components/inventory/VariantList";
 import { Container } from "@/components/ui/Container";
+import { KeepPictures } from "@/components/visual/KeepPictures";
+import { secondarySmall } from "@/components/workspace/styles";
 import { cn } from "@/lib/cn";
 import { shopTimeZone } from "@/lib/dashboard/data";
 import { GENDERS, countFormat, formatPaise, sizeSystemLabel } from "@/lib/inventory/constants";
@@ -68,7 +70,17 @@ async function ProductDetail({ params, searchParams }: Pick<PageProps<"/w/[slug]
             <StatusChip status={p.status} />
           </span>
         }
-        actions={manage ? <ProductActions slug={ctx.shop.slug} productId={p.id} name={p.name} articleNumber={p.articleNumber} status={p.status} hasHistory={p.hasHistory} /> : undefined}
+        actions={
+          <>
+            {p.images.length > 0 && can(ctx, "visual.search") && (
+              <Link href={`${base}/visual-search?product=${p.id}`} className={secondarySmall}>
+                <ImageIcon className="size-4" aria-hidden="true" />
+                Find similar
+              </Link>
+            )}
+            {manage && <ProductActions slug={ctx.shop.slug} productId={p.id} name={p.name} articleNumber={p.articleNumber} status={p.status} hasHistory={p.hasHistory} />}
+          </>
+        }
       />
 
       {p.status === "archived" && (
@@ -80,6 +92,7 @@ async function ProductDetail({ params, searchParams }: Pick<PageProps<"/w/[slug]
       <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="grid min-w-0 grid-cols-1 content-start gap-5">
           <Gallery images={p.images} name={p.name} />
+          {p.images.length > 0 && p.status === "active" && can(ctx, "intelligence.manage") && <KeepPictures slug={ctx.shop.slug} productId={p.id} />}
           <section aria-labelledby="facts-title" className="card p-5">
             <h2 id="facts-title" className="sr-only">
               Details

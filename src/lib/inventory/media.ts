@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { cloudinaryConfigured, deleteAsset, describeCloudinaryError, productImageFolder, uploadProductImage } from "@/lib/cloudinary";
 import type { WorkspaceContext } from "@/lib/rbac/context";
 import { checkImage } from "@/lib/shop/logo";
+import { VisualEmbedding } from "@/models/Intelligence";
 import { MediaAsset } from "@/models/MediaAsset";
 import { PRODUCT_IMAGE_MAX_BYTES } from "./constants";
 
@@ -93,6 +94,8 @@ export async function markAttached(shopId: Types.ObjectId, productId: Types.Obje
 export async function releaseImages(shopId: Types.ObjectId, assetIds: Types.ObjectId[]) {
   if (assetIds.length === 0) return;
   await MediaAsset.updateMany({ _id: { $in: assetIds }, shopId }, { $set: { status: "deleting" } });
+  // Picture search must not find a picture that is gone.
+  await VisualEmbedding.deleteMany({ shopId, assetId: { $in: assetIds } });
   const assets = await MediaAsset.find({ _id: { $in: assetIds }, shopId, status: "deleting" }).lean();
   for (const a of assets) {
     try {

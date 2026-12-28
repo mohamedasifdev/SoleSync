@@ -43,7 +43,8 @@ export type AuditAction =
   | "offline.settings_changed"
   | "offline.device_changed"
   | "offline.bill_reviewed"
-  | "ai.settings_changed";
+  | "ai.settings_changed"
+  | "intelligence.settings_changed";
 
 /**
  * Records a change. Auditing must never undo the change it describes, so a

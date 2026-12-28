@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node --experimental-strip-types --no-warnings scripts/vision-model.mjs --soft",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -11,6 +12,8 @@
     "email:check": "node --env-file=.env.local scripts/email-check.mjs",
     "ai:check": "node --experimental-transform-types --no-warnings --env-file=.env.local --import ./tests/support/loader.mjs scripts/ai-check.mjs",
     "barcodes:backfill": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/barcode-backfill.mjs",
+    "intelligence:run": "node --experimental-transform-types --no-warnings --env-file=.env.local --import ./tests/support/loader.mjs scripts/intelligence-run.mjs",
+    "vision:model": "node --experimental-strip-types --no-warnings scripts/vision-model.mjs",
     "test": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test \"tests/**/*.test.mjs\"",
     "test:browser": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test --test-concurrency=1 \"tests/browser/*.browser.mjs\""
   },
@@ -27,6 +30,7 @@
     "next": "16.5.3",
     "next-auth": "^5.0.0-beta.32",
     "nodemailer": "^11.1.0",
+    "onnxruntime-web": "1.31.1",
     "pdfkit": "^0.21.0",
     "qrcode-generator": "^2.0.4",
     "react": "19.3.1",

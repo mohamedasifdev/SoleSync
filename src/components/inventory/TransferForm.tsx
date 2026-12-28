@@ -13,7 +13,8 @@ import type { ScanItem } from "@/lib/scanning/contract";
 import { Dialog, Swatch, Thumb, newRequestKey } from "./kit";
 
 type Draft = { from: string; to: string; note: string; lines: Line[]; key: string };
-type Line = { variantId: string; quantity: number; label: string; sku: string; available: number; hex: string };
+type Line = TransferLine;
+export type TransferLine = { variantId: string; quantity: number; label: string; sku: string; available: number; hex: string };
 
 /**
  * New transfer: pick the two branches, find products and enter pairs per
@@ -21,13 +22,13 @@ type Line = { variantId: string; quantity: number; label: string; sku: string; a
  * the list over, then confirm. An unfinished list is kept in this browser.
  * The server applies the whole transfer or none of it.
  */
-export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { slug: string; branches: { id: string; name: string }[]; initialQuery?: string; defaultFrom?: string | null }) {
-  const [from, setFrom] = useState(defaultFrom && branches.some((b) => b.id === defaultFrom) ? defaultFrom : branches[0]?.id ?? "");
-  const [to, setTo] = useState(branches.find((b) => b.id !== (defaultFrom ?? branches[0]?.id))?.id ?? "");
+export function TransferForm({ slug, branches, initialQuery, defaultFrom, suggested }: { slug: string; branches: { id: string; name: string }[]; initialQuery?: string; defaultFrom?: string | null; /** A suggested move, to be checked before it is made. */ suggested?: { from: string; to: string; lines: TransferLine[] } | null }) {
+  const [from, setFrom] = useState(suggested?.from ?? (defaultFrom && branches.some((b) => b.id === defaultFrom) ? defaultFrom : (branches[0]?.id ?? "")));
+  const [to, setTo] = useState(suggested?.to ?? branches.find((b) => b.id !== (defaultFrom ?? branches[0]?.id))?.id ?? "");
   const [q, setQ] = useState(initialQuery ?? "");
   // Results are stored with the search they answer, so a stale reply is never shown.
   const [found, setFound] = useState<{ key: string; results: VariantPick[] }>({ key: "", results: [] });
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<Line[]>(suggested?.lines ?? []);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const [key, setKey] = useState(newRequestKey);
@@ -46,7 +47,7 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
       try {
         const d = JSON.parse(localStorage.getItem(store) ?? "null") as Draft | null;
         const has = (id: string) => branches.some((b) => b.id === id);
-        if (!d?.lines?.length || !has(d.from) || !has(d.to) || initialQuery) return;
+        if (!d?.lines?.length || !has(d.from) || !has(d.to) || initialQuery || suggested) return;
         setFrom(d.from);
         setTo(d.to);
         setNote(d.note);
@@ -56,7 +57,7 @@ export function TransferForm({ slug, branches, initialQuery, defaultFrom }: { sl
       } catch {}
     }, 0);
     return () => clearTimeout(timer);
-  }, [store, branches, initialQuery]);
+  }, [store, branches, initialQuery, suggested]);
   useEffect(() => {
     if (!loaded.current) return;
     try {

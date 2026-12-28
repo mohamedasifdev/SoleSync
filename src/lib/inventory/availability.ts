@@ -28,6 +28,11 @@ export type AvailabilityQuery = {
   /** A branch id of the member's own; anything else means all of theirs. */
   branchId?: string;
   onlyInStock?: boolean;
+  /** Only these products, such as the ones a picture resembles. */
+  productIds?: string[];
+  /** A category or subcategory. */
+  categoryId?: string;
+  brandId?: string;
 };
 export type AvailableLine = { id: string; size: string; colour: string; hex: string; pricePaise: number; available: number; held: number; branches: { name: string; available: number }[] };
 export type AvailableProduct = { id: string; name: string; article: string; brand: string; category: string; image: string | null; sizeSystem: string; mrpPaise: number; fromPaise: number; toPaise: number; available: number; held: number; lines: AvailableLine[] };
@@ -61,6 +66,9 @@ export async function findAvailable(ctx: WorkspaceContext, q: AvailabilityQuery,
     );
   }
   if (q.sizeSystem) and.push({ sizeSystem: q.sizeSystem });
+  if (q.productIds) and.push({ _id: { $in: q.productIds.map((i) => new Types.ObjectId(i)) } });
+  if (q.categoryId) and.push({ $or: [{ categoryId: new Types.ObjectId(q.categoryId) }, { subcategoryId: new Types.ObjectId(q.categoryId) }] });
+  if (q.brandId) and.push({ brandId: new Types.ObjectId(q.brandId) });
   const found = await Product.find({ shopId, status: "active", ...(and.length ? { $and: and } : {}) }).sort({ updatedAt: -1, _id: 1 }).limit(MAX_PRODUCTS + 1).lean();
   const products = found.slice(0, MAX_PRODUCTS);
   const ids = products.map((p) => p._id);

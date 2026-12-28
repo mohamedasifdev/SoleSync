@@ -24,6 +24,10 @@ export const RULES = {
   // Questions to the assistant: a person's burst. Daily and monthly numbers are in src/lib/ai/usage.ts.
   ai: { ip: { limit: 200, windowMs: 10 * 60_000 }, email: { limit: 20, windowMs: 5 * 60_000 } },
   "ai-read": { ip: { limit: 1500, windowMs: 10 * 60_000 }, email: { limit: 300, windowMs: 10 * 60_000 } },
+  // Forecasts calculated by hand: the "email" key is the shop.
+  forecast: { ip: { limit: 60, windowMs: 60 * 60_000 }, email: { limit: 12, windowMs: 60 * 60_000 } },
+  // Picture search, and preparing the catalogue's pictures in batches: the "email" key is the person.
+  visual: { ip: { limit: 1500, windowMs: 10 * 60_000 }, email: { limit: 600, windowMs: 10 * 60_000 } },
   "label-file": { ip: { limit: 200, windowMs: 60 * 60_000 } },
   // Per IP, and per invited email (the "email" key) so one address cannot be flooded.
   invite: { ip: { limit: 30, windowMs: 60 * 60_000 }, email: { limit: 5, windowMs: 60 * 60_000 } },

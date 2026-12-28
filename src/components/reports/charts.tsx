@@ -14,6 +14,7 @@ import type { Chart, Series } from "@/lib/reports/types";
  */
 const COLOURS = ["var(--color-chart)", "#e08a1e", "#3b6fc4", "#b0467e"];
 const QUIET = "#8fa39a";
+const BAND = "#f6dcb8";
 const colourOf = (s: Series, i: number) => (s.previous ? QUIET : COLOURS[i % COLOURS.length]);
 
 export function ReportChart({ chart }: { chart: Chart }) {
@@ -52,6 +53,14 @@ function gridStep(span: number, whole: boolean) {
   return whole ? Math.max(1, Math.ceil(step)) : step;
 }
 
+/** Up along the high values, back along the low ones. */
+function bandPath(band: { low: (number | null)[]; high: (number | null)[] }, x: (i: number) => number, y: (v: number) => number) {
+  const at = band.high.flatMap((h, i) => (h === null || band.low[i] === null ? [] : [i]));
+  if (!at.length) return "";
+  const point = (i: number, v: number) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+  return `M${at.map((i) => point(i, band.high[i]!)).join("L")}L${[...at].reverse().map((i) => point(i, band.low[i]!)).join("L")}Z`;
+}
+
 const H = 240;
 const PAD = { top: 10, bottom: 26, left: 52, right: 8 };
 
@@ -66,8 +75,8 @@ function Plot({ chart }: { chart: Extract<Chart, { kind: "line" | "columns" }> }
     return () => o.disconnect();
   }, []);
 
-  const { series, labels, ticks, type } = chart;
-  const values = series.flatMap((s) => s.values).filter((v): v is number => v !== null);
+  const { series, labels, ticks, type, band } = chart;
+  const values = [...series.flatMap((s) => s.values), ...(band?.high ?? [])].filter((v): v is number => v !== null);
   if (!labels.length || !values.some((v) => v !== 0)) return <Nothing />;
 
   const [low, high] = [Math.min(0, ...values), Math.max(0, ...values)];
@@ -92,7 +101,7 @@ function Plot({ chart }: { chart: Extract<Chart, { kind: "line" | "columns" }> }
 
   return (
     <>
-      {series.length > 1 && (
+      {(series.length > 1 || band) && (
         <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
           {series.map((s, i) => (
             <li key={s.name} className="inline-flex items-center gap-1.5">
@@ -100,6 +109,12 @@ function Plot({ chart }: { chart: Extract<Chart, { kind: "line" | "columns" }> }
               {s.name}
             </li>
           ))}
+          {band && (
+            <li className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: BAND }} />
+              {band.name}
+            </li>
+          )}
         </ul>
       )}
       <div
@@ -140,6 +155,7 @@ function Plot({ chart }: { chart: Extract<Chart, { kind: "line" | "columns" }> }
             );
           })}
           {at !== null && <rect x={x(at) - slot / 2} y={PAD.top} width={slot} height={inner.h} fill="var(--color-mint-100)" opacity={0.7} rx={4} />}
+          {band && <path d={bandPath(band, x, y)} fill={BAND} opacity={0.75} />}
           {chart.kind === "columns"
             ? series.map((s, k) =>
                 s.values.map((v, i) => {
@@ -182,35 +198,48 @@ function Plot({ chart }: { chart: Extract<Chart, { kind: "line" | "columns" }> }
                 <span className="font-bold tabular-nums">{show(s.values[at], type)}</span>
               </p>
             ))}
+            {band && band.high[at] !== null && (
+              <p className="mt-0.5 flex items-center justify-between gap-3">
+                <span>{band.name}</span>
+                <span className="font-bold tabular-nums">
+                  {show(band.low[at], type)} to {show(band.high[at], type)}
+                </span>
+              </p>
+            )}
           </div>
         )}
         <p className="sr-only" aria-live="polite">
-          {at === null ? "" : `${labels[at]}: ${series.map((s) => `${s.name} ${show(s.values[at], type)}`).join(", ")}`}
+          {at === null ? "" : `${labels[at]}: ${series.map((s) => `${s.name} ${show(s.values[at], type)}`).join(", ")}${band && band.high[at] !== null ? `, ${band.name} ${show(band.low[at], type)} to ${show(band.high[at], type)}` : ""}`}
         </p>
       </div>
-      <table className="sr-only">
-        <caption>{chart.title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Period</th>
-            {series.map((s) => (
-              <th key={s.name} scope="col">
-                {s.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {labels.map((l, i) => (
-            <tr key={i}>
-              <th scope="row">{l}</th>
+      {/* The box is hidden, not the table: a table grows to its content and would widen the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>{chart.title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Period</th>
               {series.map((s) => (
-                <td key={s.name}>{show(s.values[i], type)}</td>
+                <th key={s.name} scope="col">
+                  {s.name}
+                </th>
               ))}
+              {band && <th scope="col">{band.name}</th>}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {labels.map((l, i) => (
+              <tr key={i}>
+                <th scope="row">{l}</th>
+                {series.map((s) => (
+                  <td key={s.name}>{show(s.values[i], type)}</td>
+                ))}
+                {band && <td>{band.high[i] === null ? "" : `${show(band.low[i], type)} to ${show(band.high[i], type)}`}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

@@ -4,7 +4,7 @@ import { audit } from "@/lib/rbac/audit";
 import { can, type WorkspaceContext } from "@/lib/rbac/context";
 import type { Outcome } from "@/lib/rbac/team";
 import { nextNumbers } from "@/models/Counter";
-import { Inventory } from "@/models/Inventory";
+import { availableTo, Inventory } from "@/models/Inventory";
 import { Product } from "@/models/Product";
 import { ProductVariant } from "@/models/ProductVariant";
 import { Category } from "@/models/Category";
@@ -262,6 +262,24 @@ export type TransferRow = {
   at: string;
   lines: { productName: string; articleNumber: string; size: string; colour: string; quantity: number }[];
 };
+
+/** Lines for a new transfer form from a list of sizes, never more than is free to leave the branch now. */
+export async function suggestedLines(ctx: WorkspaceContext, fromBranchId: string, wanted: { variantId: string; quantity: number }[]) {
+  if (!ctx.branches.some((b) => b.id === fromBranchId)) return [];
+  const ids = wanted.map((w) => oid(w.variantId));
+  const [variants, stock] = await Promise.all([
+    ProductVariant.find({ shopId: ctx.shop.id, status: "active", _id: { $in: ids } }).select("productId size colour colourHex sku").lean(),
+    Inventory.find({ shopId: ctx.shop.id, branchId: oid(fromBranchId), variantId: { $in: ids } }).select("variantId quantity offlineHolds").lean(),
+  ]);
+  const products = new Map((await Product.find({ shopId: ctx.shop.id, _id: { $in: variants.map((v) => v.productId) } }).select("name articleNumber").lean()).map((p) => [String(p._id), p]));
+  return wanted.flatMap((w) => {
+    const v = variants.find((x) => String(x._id) === w.variantId);
+    const p = v && products.get(String(v.productId));
+    const row = stock.find((x) => String(x.variantId) === w.variantId);
+    const available = row ? availableTo(row) : 0;
+    return v && p && available > 0 ? [{ variantId: w.variantId, quantity: Math.min(w.quantity, available), label: `${p.articleNumber} ${p.name}: ${v.colour}, ${v.size}`, sku: v.sku, available, hex: v.colourHex ?? "" }] : [];
+  });
+}
 
 export async function listTransfers(ctx: WorkspaceContext, limit = 50): Promise<TransferRow[]> {
   await reconcileTransfers(ctx.shop.id);

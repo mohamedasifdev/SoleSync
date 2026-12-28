@@ -20,6 +20,9 @@
 # production
 /build
 
+# picture search model, fetched by scripts/vision-model.mjs
+/public/models/
+
 # misc
 .DS_Store
 *.pem

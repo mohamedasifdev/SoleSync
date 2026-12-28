@@ -43,6 +43,7 @@ export function Counter({
   receipt,
   scope = null,
   only = false,
+  find,
 }: {
   slug: string;
   branch: { id: string; name: string };
@@ -57,6 +58,8 @@ export function Counter({
   scope?: Scope | null;
   /** In the offline app: products and bills are always this device's, and nothing links to pages that need internet. */
   only?: boolean;
+  /** What to search for first. */
+  find?: string;
 }) {
   const router = useRouter();
   const billing = useBilling({ slug, branchId: branch.id, scope, storageKey, only });
@@ -333,7 +336,7 @@ export function Counter({
       <div className="mt-5 grid grid-cols-1 items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_23rem] lg:pb-0">
         <div className="min-w-0">
           <ScanBar slug={slug} branchId={branch.id} workflow="billing" manual={false} enabled={ready && !panel && !conflict} hint="Scan a box to add it to the bill." onItem={addScanned} find={billing.scan} className="mb-4" />
-          <Catalogue slug={slug} branchId={branch.id} filters={filters} initial={initial} taken={taken} onPick={add} version={version} inputRef={search} load={billing.catalogue} />
+          <Catalogue slug={slug} branchId={branch.id} filters={filters} initial={initial} taken={taken} onPick={add} version={version} inputRef={search} load={billing.catalogue} find={find} />
         </div>
         <div className="card sticky top-24 hidden h-[calc(100dvh-13rem)] min-h-112 flex-col overflow-hidden lg:flex">{billPanel}</div>
       </div>

@@ -461,6 +461,14 @@ export async function itemsFor(ctx: WorkspaceContext, productIds: string[], bran
   return pickProducts(ctx, { _id: { $in: productIds.map(oid) } }, branchId, 200);
 }
 
+/** Products and pairs for a new order form, from a list of sizes. Sizes of other shops, or no longer sold, are left out. */
+export async function suggestedEntries(ctx: WorkspaceContext, wanted: { variantId: string; quantity: number }[], branchId: string) {
+  const variants = await ProductVariant.find({ shopId: ctx.shop.id, status: "active", _id: { $in: wanted.map((w) => oid(w.variantId)) } }).select("productId").lean();
+  const pairs = new Map(wanted.map((w) => [w.variantId, w.quantity]));
+  const products = await itemsFor(ctx, [...new Set(variants.map((v) => String(v.productId)))], branchId);
+  return products.map((product) => ({ product, qty: Object.fromEntries(product.variants.filter((v) => pairs.has(v.id)).map((v) => [v.id, String(pairs.get(v.id))])) })).filter((e) => Object.keys(e.qty).length > 0);
+}
+
 /** Shop details printed at the head of purchase documents. */
 export async function shopHeader(ctx: WorkspaceContext) {
   const shop = await Shop.findById(ctx.shop.id).select("business address").lean();

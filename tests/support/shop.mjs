@@ -14,7 +14,7 @@ export async function openShop(name) {
   const { default: mongoose } = await import("mongoose");
   const { connectDB } = await import("@/lib/db");
   await connectDB();
-  const models = Object.fromEntries(await Promise.all(["User", "Shop", "Branch", "ShopMembership", "Product", "ProductVariant", "Barcode", "StockCount", "Labels", "Inventory", "StockMovement", "Sales", "Purchasing", "Customer", "Supplier", "Expense", "SavedReport", "StockOperation", "Offline", "Assistant"].map(async (m) => [m, await import(`@/models/${m}`)])));
+  const models = Object.fromEntries(await Promise.all(["User", "Shop", "Branch", "ShopMembership", "Product", "ProductVariant", "Barcode", "StockCount", "Labels", "Inventory", "StockMovement", "Sales", "Purchasing", "Customer", "Supplier", "Expense", "SavedReport", "StockOperation", "Offline", "Assistant", "Intelligence", "RateLimit"].map(async (m) => [m, await import(`@/models/${m}`)])));
   const { User } = models.User;
   const { Shop } = models.Shop;
   const { Branch } = models.Branch;

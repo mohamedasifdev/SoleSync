@@ -19,9 +19,9 @@ const COOKIE = "authjs.session-token";
 export const PIN = "482915";
 const freePort = () => new Promise((done) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 
-/** more: extra environment for the app, such as the address of the simulated AI service. */
-export async function openApp(name, more = {}) {
-  const s = await openShop(name);
+/** more: extra environment for the app, such as the address of the simulated AI service. open: another way to fill the database. */
+export async function openApp(name, more = {}, open = openShop) {
+  const s = await open(name);
   const [inner, outer] = [await freePort(), await freePort()];
   const base = `http://localhost:${outer}`;
   const env = { ...process.env, NODE_ENV: "production", AUTH_TRUST_HOST: "true", AUTH_URL: base, APP_URL: base };
@@ -41,14 +41,14 @@ export async function openApp(name, more = {}) {
   }
 
   let up = true;
-  const open = new Set();
+  const sockets = new Set();
   const relay = net.createServer((c) => {
     c.on("error", () => {});
     if (!up) return c.destroy();
     const to = net.connect(inner, "127.0.0.1");
     to.on("error", () => c.destroy());
-    open.add(c);
-    c.on("close", () => { open.delete(c); to.destroy(); });
+    sockets.add(c);
+    c.on("close", () => { sockets.delete(c); to.destroy(); });
     to.on("close", () => c.destroy());
     c.pipe(to).pipe(c);
   });
@@ -89,7 +89,7 @@ export async function openApp(name, more = {}) {
 
   return {
     s, base, device, log,
-    net: (on) => { up = on; if (!on) for (const c of open) c.destroy(); },
+    net: (on) => { up = on; if (!on) for (const c of sockets) c.destroy(); },
     close: async () => {
       for (const c of contexts) await c.close().catch(() => {});
       relay.close();

@@ -80,6 +80,8 @@ export function describeActivity(a: AuditRow) {
       return "changed the offline billing settings";
     case "ai.settings_changed":
       return a.details?.change ? `${String(a.details.change)} the AI assistant` : "changed the AI assistant's settings";
+    case "intelligence.settings_changed":
+      return "changed the retail intelligence settings";
     case "offline.device_changed":
     case "offline.bill_reviewed":
       return `${String(a.details?.change ?? "changed")} ${t}`;

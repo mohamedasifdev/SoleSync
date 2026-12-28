@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AppHeader } from "@/components/auth/AppHeader";
 import { StatusToggle } from "@/components/workspace/AdminControls";
 import { AssistantHealth } from "./AssistantHealth";
+import { IntelligenceHealth } from "./IntelligenceHealth";
 import { StatusBadge } from "@/components/workspace/ui";
 import { Container } from "@/components/ui/Container";
 import { listShops, listUsers } from "@/lib/rbac/admin";
@@ -99,6 +100,9 @@ async function Admin({ searchParams }: Pick<PageProps<"/admin">, "searchParams">
 
       <Suspense fallback={<LoadingPanel className="mt-6 h-48" />}>
         <AssistantHealth />
+      </Suspense>
+      <Suspense fallback={<LoadingPanel className="mt-6 h-20" />}>
+        <IntelligenceHealth />
       </Suspense>
 
       <section className="card mt-6 overflow-hidden" aria-labelledby="users-title">

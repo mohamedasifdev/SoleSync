@@ -27,6 +27,7 @@ export function Catalogue({
   version,
   inputRef,
   load,
+  find = "",
 }: {
   slug: string;
   branchId: string;
@@ -40,9 +41,11 @@ export function Catalogue({
   inputRef?: Ref<HTMLInputElement>;
   /** Where products come from, when not simply from the server. */
   load?: (query: Record<string, string>, signal?: AbortSignal) => Promise<CatalogueData>;
+  /** Words to begin with, such as an article found by its picture. */
+  find?: string;
 }) {
   const ask = useCallback((query: Record<string, string>, signal?: AbortSignal) => (load ? load(query, signal) : fetchCatalogue(slug, { branch: branchId, ...query }, signal)), [load, slug, branchId]);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(find);
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
   const [data, setData] = useState<CatalogueData | null>(initial);

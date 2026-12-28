@@ -25,7 +25,7 @@ export async function assistantState(ctx: WorkspaceContext): Promise<{ state: As
 // --- Old answers and lost permissions ---------------------------------------------------
 
 /** Permissions that decide which figures an answer can hold. */
-const DATA: readonly Permission[] = ["reports.all", "reports.branch", "reports.own", "sales.all", "sales.profit", "inventory.view", "inventory.costs", "expenses.view", "expenses.salaries", "purchases.view", "purchases.costs", "purchases.finance", "customers.totals", "offline.review", "offline.use"];
+const DATA: readonly Permission[] = ["reports.all", "reports.branch", "reports.own", "sales.all", "sales.profit", "inventory.view", "inventory.costs", "expenses.view", "expenses.salaries", "purchases.view", "purchases.costs", "purchases.finance", "customers.totals", "offline.review", "offline.use", "intelligence.view"];
 export type Access = { permissions: string[]; branches: string[] };
 export const accessOf = (ctx: WorkspaceContext): Access => ({ permissions: DATA.filter((p) => can(ctx, p)), branches: ctx.branches.map((b) => b.id) });
 /** Someone who has lost a permission or branch since can no longer read what was answered with it. */

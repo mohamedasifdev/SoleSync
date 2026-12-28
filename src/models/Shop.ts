@@ -57,6 +57,8 @@ const shopSchema = new Schema(
     offline: { type: Schema.Types.Mixed, default: null },
     /** The AI assistant (src/lib/ai/settings.ts). Absent until first saved: the assistant is off. */
     ai: { type: Schema.Types.Mixed, default: null },
+    /** Buying rules, dated events and picture search (src/lib/intelligence/settings.ts). Absent until first saved. */
+    intelligence: { type: Schema.Types.Mixed, default: null },
     /** Set by a super admin. Members of a suspended shop cannot open it. */
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     /** "in_progress" only while the creation steps run; a retry finishes it. */

@@ -44,7 +44,7 @@ export type Table = {
 
 export type Series = { name: string; values: (number | null)[]; /** Drawn quietly behind the others. */ previous?: boolean };
 export type Chart = { id: string; title: string; note?: string; wide?: boolean } & (
-  | { kind: "line" | "columns"; type: "money" | "int" | "pct"; labels: string[]; ticks: string[]; series: Series[] }
+  | { kind: "line" | "columns"; type: "money" | "int" | "pct"; labels: string[]; ticks: string[]; series: Series[]; /** The likely range around an expected value, shaded behind the lines. */ band?: { name: string; low: (number | null)[]; high: (number | null)[] } }
   | { kind: "bars"; type: "money" | "int" | "pct"; items: { label: string; sub?: string; value: number; href?: string }[] }
   | { kind: "share"; type: "money" | "int"; items: { label: string; value: number }[] }
   | { kind: "heatmap"; type: "money" | "int" | "pct"; rows: string[]; columns: string[]; values: (number | null)[][]; rowName: string; columnName: string }

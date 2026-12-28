@@ -28,6 +28,8 @@ const PICTURES = "solesync-pictures-";
 /** Exists once this browser was prepared as an offline counter. Holds nothing. */
 const COUNTER = "solesync-counter";
 const KEPT_FILE = /static\/(?:chunks|media)\/[\w.~/-]+\.(?:js|css|wasm)/g;
+/** The engine of picture search: 15 MB, and of no use without a connection. */
+const NOT_KEPT = /\/ort-wasm/;
 const MAX_STATIC_ENTRIES = 300;
 /** Longer than this for a first answer, and the offline screen is the better one. */
 const PATIENCE = 20000;
@@ -44,7 +46,7 @@ async function keepWithParts(cache, start) {
     const next = [];
     await Promise.all(
       list.map(async (url) => {
-        if (seen.has(url)) return;
+        if (seen.has(url) || NOT_KEPT.test(url)) return;
         seen.add(url);
         try {
           let hit = await cache.match(url);

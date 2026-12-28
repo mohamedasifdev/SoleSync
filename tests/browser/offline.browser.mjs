@@ -110,4 +110,5 @@ test("the service worker keeps no private page, data or answer", async () => {
   });
   assert.ok(kept.includes("/offline"));
   assert.deepEqual(kept.filter((u) => u.startsWith("/w/") || u.startsWith("/api/") || u.startsWith("/login")), []);
+  assert.deepEqual(kept.filter((u) => /ort-wasm|\.onnx/.test(u)), [], "a counter does not carry the engine of picture search");
 });
