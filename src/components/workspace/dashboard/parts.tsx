@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  AudioLines,
   Building2,
   Clock3,
   Package,
@@ -122,6 +123,7 @@ const ACTION_ICONS: Record<QuickActionIcon, LucideIcon> = {
   branch: Building2,
   team: Users,
   reports: Package,
+  voice: AudioLines,
 };
 
 export function QuickActions({ actions }: { actions: QuickAction[] }) {

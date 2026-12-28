@@ -16,6 +16,7 @@ import {
 } from "@/components/workspace/dashboard/parts";
 import { RoleBadge } from "@/components/workspace/ui";
 import { Container } from "@/components/ui/Container";
+import { aiSettings, mayUseVoice } from "@/lib/ai/access";
 import {
   dashboardScope,
   loadBranchOverview,
@@ -67,12 +68,13 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
   const timeZone = await shopTimeZone(ctx);
   const day = todayIn(timeZone);
   const scope = dashboardScope(ctx);
-  const [stock, sales, mine, bills, takesReturns] = await Promise.all([
+  const [stock, sales, mine, bills, takesReturns, speaks] = await Promise.all([
     loadInventoryHeadline(ctx),
     loadSales(ctx, day),
     ctx.role === "staff" ? myDay(ctx, day) : null,
     recentSales(ctx, scope.branchIds),
     ctx.role === "staff" ? billingSetup(ctx).then((s) => mayTakeReturns(ctx, s.settings)) : true,
+    aiSettings(ctx.shop.id).then((s) => mayUseVoice(ctx, s)),
   ]);
   const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone }).format(new Date());
 
@@ -112,7 +114,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
         <MetricStrip metrics={metricsFor(ctx, stock, sales, mine)} scope={scope.label} />
 
         {ctx.role === "staff" ? (
-          <StaffBody ctx={ctx} takesReturns={takesReturns} stock={stock} bills={<RecentBills ctx={ctx} bills={bills} timeZone={timeZone} />} />
+          <StaffBody ctx={ctx} speaks={speaks} takesReturns={takesReturns} stock={stock} bills={<RecentBills ctx={ctx} bills={bills} timeZone={timeZone} />} />
         ) : (
           <>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -122,7 +124,7 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
                 </Panel>
               )}
               <Panel id="actions" title="Quick actions">
-                <QuickActions actions={quickActionsFor(ctx)} />
+                <QuickActions actions={quickActionsFor(ctx, true, speaks)} />
               </Panel>
             </div>
 
@@ -184,11 +186,11 @@ async function Dashboard({ params, searchParams }: Pick<PageProps<"/w/[slug]">, 
 }
 
 /** Cashier / staff: their counter work only. No revenue, team or business-wide figures. */
-function StaffBody({ ctx, stock, bills, takesReturns }: { ctx: WorkspaceContext; takesReturns: boolean; stock: InventoryHeadline | null; bills: React.ReactNode }) {
+function StaffBody({ ctx, stock, bills, takesReturns, speaks }: { ctx: WorkspaceContext; speaks: boolean; takesReturns: boolean; stock: InventoryHeadline | null; bills: React.ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
       <Panel id="actions" title="Quick actions">
-        <QuickActions actions={quickActionsFor(ctx, takesReturns)} />
+        <QuickActions actions={quickActionsFor(ctx, takesReturns, speaks)} />
       </Panel>
       <Panel id="transactions" title="Your recent bills" action={{ label: "All your bills", href: `/w/${ctx.shop.slug}/sales` }}>
         {bills}

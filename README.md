@@ -30,7 +30,7 @@ npm run build
 npm start
 npm run lint
 npm test                                  # unit and integration tests, in throwaway databases
-npm run test:browser                      # offline billing and the assistant in a real Chrome; run npm run build first
+npm run test:browser                      # offline billing, the assistant and voice in a real Chrome; run npm run build first
 npm run ai:check                          # ask the real AI service about an invented shop (needs a key, free)
 npm run barcodes:backfill -- --dry-run    # shop barcodes for older products: show what would change
 npm run email:check                       # test SMTP login (reads .env.local)
@@ -431,3 +431,7 @@ Pages: `/w/[slug]/assistant`, a panel on every workspace page, and `/w/[slug]/as
 **Read only.** It looks things up through 30 fixed lookups that use the report and stock services with the person's own permissions. It cannot change any record.
 
 **Tests.** The automated tests use a simulated AI service. They show that SoleSync is safe and correct around a model, not how well a real model understands people; `npm run ai:check` is for that.
+
+## Voice (Phase 12.2)
+
+The same assistant, spoken to in Tamil, Thunglish or English: **Voice** on the assistant page and in the panel, and **Ask by voice** on the dashboard. The browser listens and speaks, so there is no cost, no key and no new environment variable. The owner turns it on in the assistant settings; it is off until then, because Chrome sends the sound to Google and Edge to Microsoft. It needs HTTPS. On a PC, Edge is the better choice, because Chrome there usually has no Tamil voice. Details, browsers, limits and a list to try on real devices: [docs/voice-assistant.md](docs/voice-assistant.md).

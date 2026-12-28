@@ -17,7 +17,7 @@ export function languageOf(question: string): "en" | "ta" | "tanglish" | null {
 }
 
 const HOW = /\bhow\s+(do|can|should|to)\b|\bsteps?\s+(to|for)\b|(?<![\p{L}])(eppadi|epdi|yeppadi)(?![\p{L}])(?!\s+(iruk|irun|pog|po[iy]))|எப்படி(?!\s*(இருக்|இருந்|போ))/iu;
-const DO = /^\W*(please\s+|now\s+|can you\s+|could you\s+)*(cancel|refund|return(?=\s+(the|a|an|this|that|these)\b)|delete|remove|add|create|make|change|edit|update|transfer|move|approve|pay|order|invite|record|print|import|receive)\b|(?<![\p{L}])(cancel|refund|delete|remove|add|create|change|edit|update|transfer|approve|order|invite|print|return)\s+(pannu|pannunga|pannidu|pannidunga|panni\s*(du|vidu|kudu))(?![\p{L}])|(ரத்து|நீக்க|மாற்ற|சேர்).*(செய்|பண்|விடு|கொடு)/iu;
+const DO = /^\W*(please\s+|now\s+|can you\s+|could you\s+)*(cancel|refund|return(?=\s+(the|a|an|this|that|these)\b)|delete|remove|add|create|make|change|edit|update|transfer|move|approve|pay|order|invite|record|print|import|receive)\b|(?<![\p{L}])(cancel|refund|delete|remove|add|create|change|edit|update|transfer|approve|order|invite|print|return)\s+(pannu|pannunga|pannidu|pannidunga|panni\s*(du|vidu|kudu))(?![\p{L}])|(ரத்து|கேன்சல்|ரீஃபண்ட்|டெலிட்|நீக்க|மாற்ற|சேர்).*(செய்|பண்|விடு|கொடு)/iu;
 
 /**
  * Whether a question asks how something is done, or to do it. The checked

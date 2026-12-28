@@ -1,25 +1,37 @@
 "use client";
 
-import { Maximize2, MessageSquarePlus, X } from "lucide-react";
+import { AudioLines, Maximize2, MessageSquarePlus, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
 import { secondarySmall } from "@/components/workspace/styles";
 import type { Opening } from "@/lib/ai/service";
+import { cn } from "@/lib/cn";
 import { call } from "./api";
 import { Chat } from "./Chat";
 import { Closed } from "./Closed";
 import { useChat } from "./useChat";
 
+const VoiceMode = dynamic(() => import("./VoiceMode").then((m) => m.VoiceMode), { ssr: false });
+
 /** The assistant at the side of a page; the whole screen on a phone. The conversation stays while the person moves through pages. */
-export function Panel({ slug, open, onClose }: { slug: string; open: boolean; onClose: () => void }) {
+export function Panel({ slug, open, onClose: close }: { slug: string; open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const path = usePathname();
   const [opening, setOpening] = useState<Opening | null>(null);
   const [error, setError] = useState("");
   const [tries, setTries] = useState(0);
   const chat = useChat(slug, null);
+  /** A number is the conversation whose microphone button was pressed: only there it listens at once. */
+  const [speaking, setSpeaking] = useState<"no" | "open" | number>("no");
+  // Closing the panel takes voice mode off the page, and with it the microphone.
+  const onClose = useCallback(() => {
+    setSpeaking("no");
+    close();
+  }, [close]);
+  const maySpeak = Boolean(opening?.voice) && opening?.state === "ready";
 
   useEffect(() => {
     const d = ref.current;
@@ -58,6 +70,11 @@ export function Panel({ slug, open, onClose }: { slug: string; open: boolean; on
       <div className="flex h-full flex-col">
         <div className="flex items-center gap-1 border-b border-line bg-white/80 py-2 ps-5 pe-2">
           <h2 className="min-w-0 flex-1 truncate font-bold text-ink">{chat.title || "AI assistant"}</h2>
+          {maySpeak && (
+            <button type="button" onClick={() => setSpeaking(speaking === "no" ? "open" : "no")} aria-pressed={speaking !== "no"} aria-label="Voice" title="Voice" className={cn(icon, "aria-pressed:bg-forest-900 aria-pressed:text-white")}>
+              <AudioLines className="size-4.5" aria-hidden="true" />
+            </button>
+          )}
           {chat.messages.length > 0 && (
             <button type="button" onClick={chat.fresh} aria-label="New conversation" className={icon}>
               <MessageSquarePlus className="size-4.5" aria-hidden="true" />
@@ -85,7 +102,7 @@ export function Panel({ slug, open, onClose }: { slug: string; open: boolean; on
           ) : opening.state === "off" || opening.state === "role" ? (
             <Closed slug={slug} state={opening.state} canManage={opening.canManage} />
           ) : (
-            <Chat slug={slug} opening={opening} chat={chat} />
+            open && speaking !== "no" && maySpeak ? <VoiceMode key={chat.shown} slug={slug} opening={opening} chat={chat} start={speaking === chat.shown} onClose={() => setSpeaking("no")} /> : <Chat slug={slug} opening={opening} chat={chat} onVoice={maySpeak ? () => setSpeaking(chat.shown) : undefined} />
           )}
         </div>
       </div>

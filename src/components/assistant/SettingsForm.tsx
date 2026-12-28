@@ -53,6 +53,16 @@ export function AssistantSettingsForm({ slug, initial, company }: { slug: string
             <TextInput label="Questions a person may ask in a day" inputMode="numeric" value={s.dailyPerPerson} onChange={(e) => set({ dailyPerPerson: e.target.value })} error={result?.fieldErrors?.dailyPerPerson} />
             <TextInput label="Questions the shop may ask in a month" inputMode="numeric" value={s.monthlyPerShop} onChange={(e) => set({ monthlyPerShop: e.target.value })} error={result?.fieldErrors?.monthlyPerShop} />
           </div>
+          <fieldset className="border-t border-line pt-4">
+            <legend className="sr-only">Voice</legend>
+            {box(s.voice, (voice) => set({ voice }), "Let people speak with the assistant", "The browser turns speech into words. Chrome sends the sound to Google for that, Edge to Microsoft and Safari to Apple. SoleSync never receives or keeps the sound. Each spoken question counts like a typed one.")}
+            {s.voice && s.roles.length > 0 && (
+              <div className="ps-8">
+                <p className="pt-1 text-sm font-semibold text-ink">Who may speak with it, besides you</p>
+                {AI_ROLES.filter((r) => s.roles.includes(r.value)).map((r) => box(s.voiceRoles.includes(r.value), (on) => set({ voiceRoles: on ? [...s.voiceRoles, r.value] : s.voiceRoles.filter((x) => x !== r.value) }), r.label, "With the same limits as when they type."))}
+              </div>
+            )}
+          </fieldset>
           <p className="text-sm text-muted">Conversations are private to the person who had them. You see how much is asked, not what. A shorter time for keeping them also applies to old conversations.</p>
         </>
       )}

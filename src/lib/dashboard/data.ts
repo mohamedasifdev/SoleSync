@@ -203,10 +203,10 @@ export async function loadNotifications(ctx: WorkspaceContext): Promise<Notifica
 }
 
 export type QuickAction = { key: string; label: string; href: string; icon: QuickActionIcon };
-export type QuickActionIcon = "bill" | "return" | "product" | "stock" | "invite" | "branch" | "team" | "reports";
+export type QuickActionIcon = "bill" | "return" | "product" | "stock" | "invite" | "branch" | "team" | "reports" | "voice";
 
 /** Shortcuts for this role. Cashiers get returns only where the owner lets them take returns. */
-export function quickActionsFor(ctx: WorkspaceContext, takesReturns = true): QuickAction[] {
+export function quickActionsFor(ctx: WorkspaceContext, takesReturns = true, speaks = false): QuickAction[] {
   const base = `/w/${ctx.shop.slug}`;
   const actions: QuickAction[] = [];
   if (can(ctx, "billing.operate")) actions.push({ key: "bill", label: "New bill", href: `${base}/billing`, icon: "bill" });
@@ -217,5 +217,6 @@ export function quickActionsFor(ctx: WorkspaceContext, takesReturns = true): Qui
   if (can(ctx, "invitations.manage")) actions.push({ key: "invite", label: "Invite a team member", href: `${base}/team`, icon: "invite" });
   if (can(ctx, "branches.manage")) actions.push({ key: "branch", label: "Add a branch", href: `${base}/branches`, icon: "branch" });
   else if (can(ctx, "members.view")) actions.push({ key: "team", label: "View your team", href: `${base}/team`, icon: "team" });
+  if (speaks) actions.push({ key: "voice", label: "Ask by voice", href: `${base}/assistant?voice=1`, icon: "voice" });
   return actions;
 }

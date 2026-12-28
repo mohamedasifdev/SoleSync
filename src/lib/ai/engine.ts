@@ -50,6 +50,8 @@ export type EngineInput = {
   emit: (e: EngineEvent) => void;
 };
 
+const GAP = /\[figure/i;
+
 export async function answer(o: EngineInput): Promise<EngineResult> {
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(new AiError("timeout")), ANSWER_MS);
@@ -68,6 +70,10 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
     o.emit({ type: "text", delta: part });
   };
 
+  /** Earlier answers came without their amounts, and a small model may copy the gap instead of looking the amount up. */
+  const gaps = o.turns.some((t) => t.role === "assistant" && GAP.test(t.text));
+  let corrected = false;
+
   try {
     if (o.startWith) {
       const calls = [{ id: "call_first", name: o.startWith.tool, input: o.startWith.input }];
@@ -79,10 +85,14 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
       const mayCallTools = round < MAX_ROUNDS && result.usage.lookups < MAX_CALLS;
       // Words said before a lookup and after it are separate paragraphs.
       let gap = result.text !== "" && !result.text.endsWith("\n");
+      // Until something was looked up, the words wait here, so that an answer with a gap never reaches the screen.
+      const checking = gaps && !corrected && mayCallTools && !result.usage.lookups;
+      let waiting = "";
       const end = await once(
         o.provider,
         { system, turns, tools, mayCallTools, maxTokens: MAX_TOKENS, signal },
         withoutCalls((delta) => {
+          if (checking) return void (waiting += delta);
           if (gap && delta.trim()) {
             say("\n\n");
             gap = false;
@@ -94,6 +104,12 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
       addUsage(result.usage, end, o.provider);
       if (end.stop === "refused") throw new AiError("refused");
       if (end.stop === "length" && !result.text) throw new AiError("bad_response", "no answer within the token limit");
+      if (waiting && end.stop !== "tools" && GAP.test(waiting)) {
+        corrected = true;
+        turns.push({ role: "assistant", text: waiting }, { role: "user", text: "That answer has [figure] where an amount belongs. Look the amounts up now with your tools, then answer the same question again." });
+        continue;
+      }
+      if (waiting.trim()) say(`${gap ? "\n\n" : ""}${waiting}`);
       if (end.stop !== "tools" || !end.calls.length || !mayCallTools) break;
 
       turns.push({ role: "assistant", text: end.text, calls: end.calls, raw: end.raw });
@@ -110,7 +126,7 @@ export async function answer(o: EngineInput): Promise<EngineResult> {
   } finally {
     clearTimeout(timer);
   }
-  result.unmatched = unmatchedFigures(result.text, sources);
+  result.unmatched = [...unmatchedFigures(result.text, sources), ...(GAP.test(result.text) ? ["[figure]"] : [])];
   return result;
 }
 
@@ -150,7 +166,7 @@ export function withoutCalls(say: (delta: string) => void) {
   };
 }
 
-/** One request to the service. It is repeated once if it broke off before a single word arrived. */
+/** One request to the service. It is repeated once if it broke off, or stayed silent, before a single word arrived. */
 async function once(provider: AiProvider, request: Parameters<AiProvider["stream"]>[0], say: ReturnType<typeof withoutCalls>, count: () => void) {
   for (let attempt = 1; ; attempt++) {
     let spoke = false;
@@ -167,7 +183,7 @@ async function once(provider: AiProvider, request: Parameters<AiProvider["stream
       say.end();
       throw new AiError("bad_response", "the stream ended without an end");
     } catch (error) {
-      if (!(error instanceof AiError) || error.code !== "bad_response" || spoke || attempt > 1 || request.signal.aborted) throw error;
+      if (!(error instanceof AiError) || !["bad_response", "timeout"].includes(error.code) || spoke || attempt > 1 || request.signal.aborted) throw error;
     }
   }
 }

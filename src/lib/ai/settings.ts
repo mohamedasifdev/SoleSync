@@ -24,8 +24,12 @@ export type AiSettings = {
   dailyPerPerson: number;
   /** Questions the whole shop may ask in a month. */
   monthlyPerShop: number;
+  /** Speaking and listening. Off by itself, because the browser sends the sound to its own maker. */
+  voice: boolean;
+  /** Who may speak with it besides the owner, among those who may use the assistant. */
+  voiceRoles: ("manager" | "staff")[];
 };
-export const DEFAULT_AI: AiSettings = { enabled: false, roles: ["manager", "staff"], language: "auto", retentionDays: 90, dailyPerPerson: 20, monthlyPerShop: 1000 };
+export const DEFAULT_AI: AiSettings = { enabled: false, roles: ["manager", "staff"], language: "auto", retentionDays: 90, dailyPerPerson: 20, monthlyPerShop: 1000, voice: false, voiceRoles: ["manager", "staff"] };
 
 const count = (max: number) => z.coerce.number({ error: "Enter a number." }).int("Use a whole number.").min(1, "Allow at least 1.").max(max, `At most ${max.toLocaleString("en-IN")}.`);
 export const aiSettingsSchema = z.object({
@@ -35,6 +39,8 @@ export const aiSettingsSchema = z.object({
   retentionDays: z.coerce.number().refine((n) => (RETENTION_DAYS as readonly number[]).includes(n), "Choose one of the options."),
   dailyPerPerson: count(500),
   monthlyPerShop: count(20_000),
+  voice: z.boolean(),
+  voiceRoles: z.array(z.enum(["manager", "staff"])).transform((r) => [...new Set(r)]),
 });
 
 export const aiSettingsOf = (saved: unknown): AiSettings => {

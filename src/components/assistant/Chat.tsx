@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowUp, Check, Copy, ListChecks, Lock, RotateCcw, Square, TriangleAlert, WifiOff } from "lucide-react";
+import { AlertCircle, ArrowUp, Check, Copy, ListChecks, Lock, Mic, RotateCcw, Square, TriangleAlert, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { LatticeLoader } from "@/components/ui/LatticeLoader";
@@ -23,7 +23,7 @@ const subscribe = (f: () => void) => {
 export const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
 
 /** The conversation and the box to write in. Fills the height it is given. */
-export function Chat({ slug, opening, chat }: { slug: string; opening: Opening; chat: ChatState }) {
+export function Chat({ slug, opening, chat, onVoice }: { slug: string; opening: Opening; chat: ChatState; /** Goes over to speaking. Missing where voice is not open to this person. */ onVoice?: () => void }) {
   const online = useOnline();
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -145,7 +145,7 @@ export function Chat({ slug, opening, chat }: { slug: string; opening: Opening; 
       <p className="sr-only" role="status">
         {chat.writing ? "The assistant is answering." : last?.role === "assistant" ? (last.status === "failed" ? "The answer failed." : "The answer is complete.") : ""}
       </p>
-      <Composer online={online} ready={ready} writing={chat.writing} company={opening.company} onAsk={ask} onStop={chat.stop} />
+      <Composer online={online} ready={ready} writing={chat.writing} company={opening.company} onAsk={ask} onStop={chat.stop} onVoice={onVoice} />
     </div>
   );
 }
@@ -177,7 +177,7 @@ function NotConnected({ opening, slug }: { opening: Opening; slug: string }) {
   );
 }
 
-function Reply({ m, chat, question, last, canAsk }: { m: Shown; chat: ChatState; question: string | null; last: boolean; canAsk: boolean }) {
+export function Reply({ m, chat, question, last, canAsk }: { m: Shown; chat: ChatState; question: string | null; last: boolean; canAsk: boolean }) {
   const [copied, setCopied] = useState(false);
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState("");
@@ -260,7 +260,7 @@ function Reply({ m, chat, question, last, canAsk }: { m: Shown; chat: ChatState;
   );
 }
 
-function Composer({ online, ready, writing, company, onAsk, onStop }: { online: boolean; ready: boolean; writing: boolean; company: string; onAsk: (q: string) => void; onStop: () => void }) {
+function Composer({ online, ready, writing, company, onAsk, onStop, onVoice }: { online: boolean; ready: boolean; writing: boolean; company: string; onAsk: (q: string) => void; onStop: () => void; onVoice?: () => void }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const id = useId();
@@ -302,6 +302,11 @@ function Composer({ online, ready, writing, company, onAsk, onStop }: { online: 
             Your question
           </label>
           <textarea ref={box} id={id} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} maxLength={MAX_QUESTION} disabled={!ready} placeholder={ready ? "Ask about your shop" : "Not connected yet"} className="max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-base text-ink placeholder:text-muted/80 focus:outline-none disabled:cursor-not-allowed sm:text-sm sm:leading-6" />
+          {onVoice && !writing && (
+            <button type="button" onClick={onVoice} disabled={!usable} aria-label="Speak instead" title="Speak instead" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-forest-800 hover:bg-mint-50 focus-visible:outline-2 focus-visible:outline-mint-500 disabled:opacity-50">
+              <Mic className="size-5" aria-hidden="true" />
+            </button>
+          )}
           {writing ? (
             <button type="button" onClick={onStop} className={cn(primarySmall, "size-11! shrink-0 px-0!")} aria-label="Stop answering">
               <Square className="size-3.5 fill-current" aria-hidden="true" />

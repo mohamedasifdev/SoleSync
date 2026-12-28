@@ -80,7 +80,9 @@ Cloudflare Workers AI with Google's open model Gemma 4 26B (Apache 2.0), checked
 - **Shared:** the allowance belongs to the Cloudflare account, so all shops of an installation share it.
 
 SoleSync counts neurons from the tokens of each answer and stops at 9,000 (`AI_FREE_DAILY_NEURONS`). An
-answer that is stopped halfway is not counted fully; Cloudflare's own limit is the final one. SoleSync cannot see
+answer that is stopped halfway is not counted fully; Cloudflare's own limit is the final one,
+and it can come much earlier: on 28 December 2026 it refused when about 3,100 had been counted here, for a reason
+not found. The Cloudflare dashboard shows what used the allowance. SoleSync cannot see
 which plan the account is on, so **keep the account on Workers Free**.
 
 Without the AI service, "Check what needs attention", reports and everything else keep working.
@@ -95,11 +97,11 @@ because their free plans may use what is sent for training. `anthropic.ts` uses 
 only by environment variables. When the service fails the person is told; nothing moves to another
 company or a dearer model by itself.
 
-`npm run ai:check` asks the configured service fifteen questions in English, Thunglish and Tamil about an
+`npm run ai:check` asks the configured service eighteen questions in English, Thunglish and Tamil about an
 invented shop and compares the answers with figures worked out by hand. Run it before going live and
 after changing the model.
 
 ## Not included
 
-Voice, forecasts, picture search, and any change to records. The assistant explains how to do something
-and offers the page.
+Forecasts, picture search, and any change to records. The assistant explains how to do something
+and offers the page. Speaking with it is described in [voice-assistant.md](voice-assistant.md).

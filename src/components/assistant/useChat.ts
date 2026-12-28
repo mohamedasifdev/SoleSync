@@ -24,6 +24,8 @@ export function useChat(slug: string, initial: Loaded | null, onChange?: (c: Con
   const abort = useRef<AbortController | null>(null);
   /** Goes up whenever another conversation is shown, so late answers of the old one change nothing. */
   const turn = useRef(0);
+  /** The same number for the screen: it changes when another conversation is shown, not when this one gets its id. */
+  const [shown, setShown] = useState(0);
   const notify = useRef(onChange);
   useEffect(() => {
     notify.current = onChange;
@@ -94,6 +96,7 @@ export function useChat(slug: string, initial: Loaded | null, onChange?: (c: Con
 
   const show = (c: Loaded | null) => {
     turn.current++;
+    setShown(turn.current);
     abort.current?.abort();
     setWriting(false);
     setLoading(false);
@@ -138,6 +141,6 @@ export function useChat(slug: string, initial: Loaded | null, onChange?: (c: Con
   /** The rule-based findings, which need no AI service and are not part of the conversation. */
   const insights = () => call<{ items: Insight[]; checked: string[]; asOf: string }>(slug, "insights");
 
-  return { id, title, setTitle, messages, earlier, writing, loading, error, busyElsewhere, ask, retry, stop, open, fresh: () => show(null), loadEarlier, figures, insights };
+  return { id, shown, title, setTitle, messages, earlier, writing, loading, error, busyElsewhere, ask, retry, stop, open, fresh: () => show(null), loadEarlier, figures, insights };
 }
 export type Chat = ReturnType<typeof useChat>;

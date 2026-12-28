@@ -27,5 +27,5 @@ async function Assistant({ params, searchParams }: PageProps<"/w/[slug]/assistan
   const opening = await openAssistant(ctx);
   if (opening.state === "off" || opening.state === "role") return <Closed slug={ctx.shop.slug} state={opening.state} canManage={opening.canManage} />;
   const id = first(query.c);
-  return <AssistantPage slug={ctx.shop.slug} opening={opening} initial={id ? await readConversation(ctx, id) : null} />;
+  return <AssistantPage slug={ctx.shop.slug} opening={opening} initial={id ? await readConversation(ctx, id) : null} voice={first(query.voice) === "1"} />;
 }

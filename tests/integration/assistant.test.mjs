@@ -184,6 +184,13 @@ test("a follow-up carries the conversation, and dates are fixed", async () => {
   assert.equal((await store.readConversation(ctx, two.id)).messages.length, 4);
 });
 
+test("costs of the whole shop are not lost in the total of the branches", async () => {
+  const r = await look("branch_comparison", APRIL);
+  assert.equal(r.data.table.total_of_all_rows["Net sales"], "₹4,256");
+  assert.equal(r.data.table.total_of_all_rows["Operating profit"], undefined);
+  assert.match(r.data.must_mention.join(" "), /do not add up to the shop's/);
+});
+
 test("Tamil and mixed text arrive whole, both ways", async () => {
   const reply = "இன்னைக்கு விற்பனை ₹1,120. நேத்து விட அதிகம் 👟";
   fake.set(lookThenSay([{ name: "sales_summary", input: { period: "today" } }], () => reply));
@@ -382,4 +389,44 @@ test("what live answers got wrong: dates in one field, how-to steps, whose balan
   assert.match(first, /find the bill and open it/);
   assert.match(first, /English only/);
   assert.deepEqual([how.done.status, how.text.trim(), how.tools.map((t) => t.state)], ["answered", "Open Sales.", ["running", "done"]]);
+});
+
+test("an answer with a gap instead of an amount is never shown: the amount is looked up", async () => {
+  await saveAiSettings(ctx, { ...settings, dailyPerPerson: 200 });
+  fake.set(lookThenSay([{ name: "sales_summary", input: { period: "today" } }], ([d]) => `Net sales ${d.figures["Net sales"].value}.`));
+  const one = await talk({ question: "Today's sales?" });
+  const look = lookThenSay([{ name: "sales_summary", input: { period: "yesterday" } }], ([d]) => `Yesterday ${d.figures["Net sales"].value}.`);
+  fake.set((body, n) => (n === 1 ? { text: "Yesterday net sales were [figure]." } : look(body)));
+  const two = await talk({ conversationId: one.id, question: "Yesterday?" });
+  assert.doesNotMatch(two.text, /figure/);
+  assert.match(two.text, /^Yesterday ₹/);
+  assert.equal(fake.state.requests.length, 3);
+  // A model that never learns is asked once more only, and its answer carries a warning.
+  fake.set(() => ({ text: "It was [figure]." }));
+  const three = await talk({ conversationId: one.id, question: "And the day before?" });
+  assert.deepEqual([fake.state.requests.length, three.done.unmatched], [2, ["[figure]"]]);
+});
+
+test("a service that stays silent is asked once more, one that had begun to speak is not", async () => {
+  const { answer } = await import("@/lib/ai/engine");
+  const { AiError } = await import("@/lib/ai/provider/types");
+  const run = async (spoke) => {
+    let n = 0;
+    const provider = {
+      id: "compatible", company: "", model: "m",
+      async *stream() {
+        n++;
+        if (n === 1) {
+          if (spoke) yield { type: "text", delta: "Net" };
+          throw new AiError("timeout");
+        }
+        yield { type: "text", delta: "Here now." };
+        yield { type: "end", text: "Here now.", calls: [], stop: "answer", usage: { input: 1, cached: 0, output: 1 }, model: "m" };
+      },
+    };
+    const r = await answer({ provider, ctx, reauthorize: async () => ctx, turns: [{ role: "user", text: "Hi" }], known: [], signal: new AbortController().signal, emit: () => {} });
+    return [n, r.outcome, r.text];
+  };
+  assert.deepEqual(await run(false), [2, "answered", "Here now."]);
+  assert.deepEqual(await run(true), [1, "timeout", "Net"]);
 });

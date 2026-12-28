@@ -12,7 +12,7 @@
     "ai:check": "node --experimental-transform-types --no-warnings --env-file=.env.local --import ./tests/support/loader.mjs scripts/ai-check.mjs",
     "barcodes:backfill": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/barcode-backfill.mjs",
     "test": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test \"tests/**/*.test.mjs\"",
-    "test:browser": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test \"tests/browser/*.browser.mjs\""
+    "test:browser": "node --experimental-transform-types --no-warnings --import ./tests/support/loader.mjs --test --test-concurrency=1 \"tests/browser/*.browser.mjs\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

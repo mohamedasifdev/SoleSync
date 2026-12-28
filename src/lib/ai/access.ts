@@ -12,6 +12,9 @@ export const aiSettings = async (shopId: WorkspaceContext["shop"]["id"]): Promis
 export const closedFor = (ctx: WorkspaceContext, settings: AiSettings): Extract<AiErrorCode, "off" | "role"> | null =>
   !settings.enabled ? "off" : !can(ctx, "ai.use") || (ctx.role !== "owner" && !settings.roles.includes(ctx.role)) ? "role" : null;
 
+/** Whether this member may speak with the assistant. It gives no other right: a spoken question passes the same checks as a typed one. */
+export const mayUseVoice = (ctx: WorkspaceContext, settings: AiSettings) => settings.voice && !closedFor(ctx, settings) && (ctx.role === "owner" || settings.voiceRoles.includes(ctx.role));
+
 export type AssistantState = "ready" | "off" | "role" | "not_configured";
 export async function assistantState(ctx: WorkspaceContext): Promise<{ state: AssistantState; settings: AiSettings; company: string }> {
   const settings = await aiSettings(ctx.shop.id);

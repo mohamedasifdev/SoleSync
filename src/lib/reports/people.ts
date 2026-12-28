@@ -339,7 +339,8 @@ export async function branchesReport(s: ReportScope): Promise<Body> {
           { key: "net", label: "Net sales", type: "money", sum: true },
           ...(before ? [{ key: "change", label: "Change", type: "pct" } as Column] : []),
           { key: "revenue", label: "Revenue without GST", type: "money", sum: true },
-          ...(s.profit ? ([{ key: "profit", label: "Gross profit", type: "money", sum: true }, { key: "opex", label: "Running costs", type: "money", sum: true }, { key: "operating", label: "Operating profit", type: "money", sum: true }] as Column[]) : []),
+          ...(s.profit ? ([{ key: "profit", label: "Gross profit", type: "money", sum: true }, // Costs of the whole shop stand in no row, so adding the rows up would show a profit the shop did not make.
+            { key: "opex", label: "Running costs", type: "money", sum: !spent?.shopWide }, { key: "operating", label: "Operating profit", type: "money", sum: !spent?.shopWide }] as Column[]) : []),
           { key: "bills", label: "Bills", type: "int", sum: true },
           { key: "average", label: "Average bill", type: "money" },
           { key: "pairs", label: "Pairs sold", type: "int", sum: true },
@@ -380,7 +381,7 @@ export async function branchesReport(s: ReportScope): Promise<Body> {
     warnings: [
       ...(quiet.length && rows.length > 1 ? [`${quiet.map((r) => r.b.name).join(", ")} made no bills in this period, so the order says little about ${quiet.length === 1 ? "it" : "them"}.`] : []),
       ...(s.profit && noCost.length ? [`Gross profit leaves out pairs with no recorded cost: ${noCost.map((r) => `${r.b.name} ${r.missing}`).join(", ")}. Compare profits with care.`] : []),
-      ...(spent?.shopWide ? [`Expenses of ₹${(spent.shopWide / 100).toLocaleString("en-IN")} belong to the whole shop and are not shared out to branches.`] : []),
+      ...(spent?.shopWide ? [`Expenses of ₹${(spent.shopWide / 100).toLocaleString("en-IN")} belong to the whole shop and are not shared out to branches, so the operating profits here do not add up to the shop's.`] : []),
     ],
     notes: ["Branches are in order of net sales. Returns count at the branch that took the goods back.", "Stock figures are as they are now; the rest covers the period.", "A new branch, or one open for fewer days, cannot be compared fairly with an older one."],
   };

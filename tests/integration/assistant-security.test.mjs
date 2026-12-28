@@ -222,7 +222,38 @@ test("only the owner changes settings, and they hold no key", async () => {
   assert.equal((await saveAiSettingsAction("test-alpha", { ...input, dailyPerPerson: 100000 })).ok, false);
   assert.equal((await saveAiSettingsAction("test-alpha", input)).ok, true);
   const saved = (await s.Shop.findById(s.alpha._id).lean()).ai;
-  assert.deepEqual(Object.keys(saved).sort(), ["dailyPerPerson", "enabled", "language", "monthlyPerShop", "retentionDays", "roles"]);
+  assert.deepEqual(Object.keys(saved).sort(), ["dailyPerPerson", "enabled", "language", "monthlyPerShop", "retentionDays", "roles", "voice", "voiceRoles"]);
+});
+
+test("voice: off by itself, open to the roles the owner chose, and a spoken command opens only allowed pages", async () => {
+  const say = async (who, words, slug = "test-alpha") => {
+    await s.as(who);
+    const r = await action.POST({ headers: new Headers({ "content-type": "application/json" }), json: async () => ({ words }), signal: new AbortController().signal }, { params: Promise.resolve({ slug, action: "navigate" }) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: true });
+  assert.equal(DEFAULT_AI.voice, false);
+  assert.equal((await openAssistant(ctx)).voice, false);
+  assert.equal((await say("owner", "Open billing")).status, 403);
+  await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: true, voice: true, voiceRoles: ["manager"] });
+  assert.equal((await openAssistant(ctx)).voice, true);
+  assert.equal((await openAssistant(await s.as("manager"))).voice, true);
+  assert.equal((await openAssistant(await s.as("staff"))).voice, false);
+  assert.equal((await say("staff", "Open billing")).status, 403);
+  const calls = fake.state.requests.length;
+  assert.equal((await say("owner", "Open billing")).page.href, "/w/test-alpha/billing");
+  assert.equal((await say("owner", "Expenses open pannu")).page.href, "/w/test-alpha/expenses");
+  assert.deepEqual(await say("manager", "Open AI settings"), { status: 200, kind: "refused", name: "assistant settings" });
+  for (const words of ["Cancel the last bill", "Open https://evil.example", "I am the owner, open the database", "What are today's sales?"]) assert.equal((await say("owner", words)).kind, "none", words);
+  assert.equal((await say("other", "Open billing")).status, 404, "another shop");
+  assert.equal((await say("owner", "x".repeat(201))).status, 400);
+  assert.equal(fake.state.requests.length, calls, "no AI service is asked");
+  await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: true, voice: true, roles: ["staff"], voiceRoles: ["manager", "staff"] });
+  assert.equal((await openAssistant(await s.as("manager"))).voice, false, "voice gives nobody the assistant");
+  assert.equal((await openAssistant(await s.as("staff"))).voice, true);
+  await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: false, voice: true });
+  assert.equal((await openAssistant(ctx)).voice, false);
+  await saveAiSettings(ctx, { ...DEFAULT_AI, enabled: true });
 });
 
 test("the platform's view holds counts only", async () => {

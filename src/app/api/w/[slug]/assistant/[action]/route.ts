@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { aiSettings, closedFor } from "@/lib/ai/access";
+import { aiSettings, closedFor, mayUseVoice } from "@/lib/ai/access";
+import { navigate } from "@/lib/ai/navigate";
 import { findInsights } from "@/lib/ai/insights";
 import { figuresAgain, openAssistant } from "@/lib/ai/service";
 import { deleteAll, deleteConversation, listConversations, readConversation, renameConversation } from "@/lib/ai/store";
@@ -17,6 +18,8 @@ const schemas = {
   list: z.strictObject({ q: z.string().max(60).optional(), before: z.string().max(80).optional() }),
   conversation: z.strictObject({ id, before: z.number().int().min(1).optional() }),
   figures: z.strictObject({ id }),
+  /** "Open billing", spoken. Answers with a page this member may open, or nothing. */
+  navigate: z.strictObject({ words: z.string().trim().min(1).max(200) }),
   insights: z.strictObject({ branch: id.optional() }),
   rename: z.strictObject({ id, title: z.string().trim().min(1, "Give it a name.").max(80, "Use up to 80 characters.") }),
   delete: z.strictObject({ id }),
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest, { params }: RouteContext<"/api/
   }
 }
 
-async function run(action: Action, ctx: WorkspaceContext, d: { id: string; q?: string; before?: never; branch?: string; title: string }) {
+async function run(action: Action, ctx: WorkspaceContext, d: { id: string; q?: string; before?: never; branch?: string; title: string; words: string }) {
   switch (action) {
     case "open":
       return json(await openAssistant(ctx));
@@ -63,6 +66,9 @@ async function run(action: Action, ctx: WorkspaceContext, d: { id: string; q?: s
       const r = await figuresAgain(ctx, d.id);
       return r ? json(r) : refuse(404, "not_found", "These figures cannot be shown again.");
     }
+    case "navigate":
+      if (!mayUseVoice(ctx, await aiSettings(ctx.shop.id))) return refuse(403, "role", "The owner has not opened voice for your role.");
+      return json(navigate(ctx, d.words));
     case "insights":
       if (!can(ctx, "reports.all") && !can(ctx, "reports.branch")) return refuse(403, "role", "Your role does not include reports.");
       return json(await findInsights(ctx, d.branch));

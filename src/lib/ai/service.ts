@@ -3,7 +3,7 @@ import { shopTimeZone } from "@/lib/dashboard/data";
 import { formatDate, todayIn } from "@/lib/purchases/constants";
 import { can, type WorkspaceContext } from "@/lib/rbac/context";
 import { AiMessage, type AiMessageDoc } from "@/models/Assistant";
-import { accessOf, aiSettings, assistantState, closedFor, joinAccess, stillAllowed, type AssistantState } from "./access";
+import { accessOf, aiSettings, assistantState, closedFor, joinAccess, stillAllowed, mayUseVoice, type AssistantState } from "./access";
 import { answer, type EngineResult } from "./engine";
 import { customerNamesIn } from "./names";
 import { withoutContacts, withoutNames } from "./private";
@@ -24,13 +24,13 @@ import { endUsage, NOT_COUNTED, questionsLeft, reserve, startUsage } from "./usa
 const REPLAY_MESSAGES = 6;
 const REPLAY_CHARS = 800;
 
-export type Opening = { state: AssistantState; company: string; canManage: boolean; /** May see the rule-based findings. */ canCheck: boolean; suggestions: Suggestion[]; history: { rows: ConversationRow[]; next: string | null }; left: number; retentionDays: number };
+export type Opening = { state: AssistantState; company: string; canManage: boolean; /** May see the rule-based findings. */ canCheck: boolean; suggestions: Suggestion[]; history: { rows: ConversationRow[]; next: string | null }; left: number; retentionDays: number; /** May speak with it. */ voice: boolean };
 export async function openAssistant(ctx: WorkspaceContext): Promise<Opening> {
   const { state, settings, company } = await assistantState(ctx);
   const open = state === "ready" || state === "not_configured";
   const today = todayIn(await shopTimeZone(ctx));
   const [history, left] = await Promise.all([open ? listConversations(ctx, {}) : { rows: [], next: null }, open ? questionsLeft(ctx, settings, today) : 0]);
-  return { state, company, canManage: can(ctx, "ai.manage"), canCheck: can(ctx, "reports.all") || can(ctx, "reports.branch"), suggestions: suggestionsFor((p) => can(ctx, p)), history, left, retentionDays: settings.retentionDays };
+  return { state, company, canManage: can(ctx, "ai.manage"), canCheck: can(ctx, "reports.all") || can(ctx, "reports.branch"), suggestions: suggestionsFor((p) => can(ctx, p)), history, left, retentionDays: settings.retentionDays, voice: mayUseVoice(ctx, settings) };
 }
 
 export type AskInput = { conversationId?: string; question?: string; retry?: string; requestId: string };
